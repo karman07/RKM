@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { editBill, type InventoryItem, type EditBillPayload } from '@/lib/api';
+import { editBill, getCashiers, type InventoryItem, type EditBillPayload } from '@/lib/api';
 
 const MODES = [
   ['cash', 'Cash'], ['card', 'Card'], ['upi', 'UPI'], ['bank_transfer', 'Bank transfer'],
@@ -13,6 +13,7 @@ const MODE_LABEL = Object.fromEntries([...MODES, ['investment_balance', 'Investm
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-IN');
 const billed = (i: any) => Math.round(Number(i.final_sale_price ?? i.selling_price) || 0);
+const idOf = (x: any): string => (x ? String(x._id ?? x) : '');
 const toDateInput = (d?: string | Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
 interface Props {
@@ -22,7 +23,7 @@ interface Props {
   onSaved: (updated: any[]) => void;
 }
 
-/** Admin / manager "edit bill": buyer, invoice date, billed amounts and payment splits. Needs a reason; audit-logged server-side. */
+/** Admin / manager "edit bill": buyer, invoice date, manager / salespeople, billed amounts and payment splits. Needs a reason; audit-logged server-side. */
 export default function EditBillModal({ items, onClose, onSaved }: Props) {
   const first: any = items[0];
   const saleRef: string = first?.sale_reference;
@@ -39,6 +40,30 @@ export default function EditBillModal({ items, onClose, onSaved }: Props) {
   })));
   const [splits, setSplits] = useState(() =>
     ((first?.payment_splits ?? []) as any[]).map(s => ({ mode: s.mode as string, amount: String(s.amount ?? 0), reference: (s.reference ?? '') as string })));
+  // ── who is credited on the bill (manager + salespeople) ──
+  const origManagerId = idOf(first?.sold_by_manager_id);
+  const origSellerIds: string[] = ((first?.sold_by_user_ids?.length ? first.sold_by_user_ids : first?.sold_by_user_id ? [first.sold_by_user_id] : []) as any[]).map(idOf);
+  const [managerId, setManagerId] = useState<string>(origManagerId);
+  const [sellerIds, setSellerIds] = useState<string[]>(origSellerIds);
+  const [staff, setStaff] = useState<{ _id: string; name: string; role: string }[]>([]);
+  useEffect(() => {
+    const branch = idOf(first?.sold_at_branch_id) || idOf(first?.branch_id);
+    if (!branch) return;
+    let live = true;
+    getCashiers(branch, 1, 300, true, true).then(r => { if (live) setStaff(r.data.map((u: any) => ({ _id: u._id, name: u.name, role: u.role }))); }).catch(() => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Branch staff plus whoever is currently on the bill (they may belong to another branch). */
+  const people = useMemo(() => {
+    const m = new Map<string, { _id: string; name: string; role: string }>();
+    staff.forEach(u => m.set(u._id, u));
+    for (const u of [first?.sold_by_manager_id, first?.sold_by_user_id, ...(first?.sold_by_user_ids ?? [])] as any[]) {
+      if (u && typeof u === 'object' && u._id && !m.has(String(u._id))) m.set(String(u._id), { _id: String(u._id), name: u.name ?? 'Unknown', role: u.role ?? '' });
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [staff, first]);
+  const managers = people.filter(u => u.role === 'manager');
   const [reason, setReason] = useState('');
   const [notify, setNotify] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -50,6 +75,7 @@ export default function EditBillModal({ items, onClose, onSaved }: Props) {
   async function save() {
     if (reason.trim().length < 3) return toast.error('Enter a reason for the change.');
     if (!name.trim()) return toast.error('Customer name cannot be empty.');
+    if (!sellerIds.length) return toast.error('Select at least one salesperson.');
     if (mismatch) return toast.error(`Payments (₹${fmt(paidTotal)}) must equal the bill total (₹${fmt(billTotal)}).`);
 
     const body: EditBillPayload = { reason: reason.trim(), notify_customer: notify };
@@ -74,7 +100,10 @@ export default function EditBillModal({ items, onClose, onSaved }: Props) {
     const newSplits = splits.map(s => ({ mode: s.mode, amount: Math.round(Number(s.amount) || 0), reference: s.reference.trim() }));
     if (JSON.stringify(newSplits.map(s => [s.mode, s.amount, s.reference])) !== origSplits) body.payment_splits = newSplits;
 
-    if (!body.customer && !body.sold_at && !body.items && !body.payment_splits) return toast.info('No changes to save.');
+    if (managerId && managerId !== origManagerId) body.sold_by_manager_id = managerId;
+    if ([...sellerIds].sort().join(',') !== [...origSellerIds].sort().join(',')) body.sold_by_user_ids = sellerIds;
+
+    if (!body.customer && !body.sold_at && !body.items && !body.payment_splits && !body.sold_by_manager_id && !body.sold_by_user_ids) return toast.info('No changes to save.');
 
     setSaving(true);
     try {
@@ -114,6 +143,31 @@ export default function EditBillModal({ items, onClose, onSaved }: Props) {
           <div><label className={label}>Phone</label><input className={input} value={phone} onChange={e => setPhone(e.target.value)} /></div>
           <div><label className={label}>Email</label><input className={input} value={email} onChange={e => setEmail(e.target.value)} /></div>
           <div><label className={label}>Invoice date</label><input type="date" className={input} value={date} max={new Date().toISOString().slice(0, 10)} onChange={e => setDate(e.target.value)} /></div>
+        </section>
+
+        <section className="space-y-3">
+          <div>
+            <label className={label}>Manager on this bill</label>
+            <select className={input} value={managerId} onChange={e => setManagerId(e.target.value)}>
+              {!managerId && <option value="">— none —</option>}
+              {managers.map(u => <option key={u._id} value={u._id}>{u.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={label}>Salesperson(s) credited</label>
+            <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+              {people.length === 0 && <p className="p-3 text-xs text-slate-400">Loading staff…</p>}
+              {people.map(u => (
+                <label key={u._id} className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer">
+                  <input type="checkbox" checked={sellerIds.includes(u._id)}
+                    onChange={e => setSellerIds(ids => e.target.checked ? [...ids, u._id] : ids.filter(x => x !== u._id))} />
+                  <span className="font-semibold">{u.name}</span>
+                  <span className="text-[10px] uppercase tracking-widest text-slate-400">{u.role}</span>
+                </label>
+              ))}
+            </div>
+            <p className="text-[10px] text-slate-400 mt-1">Incentives and sales reports follow the new manager / salespeople. If several are ticked, the sale is split equally between them.</p>
+          </div>
         </section>
 
         <section className="space-y-2">

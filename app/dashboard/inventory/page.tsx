@@ -1192,7 +1192,7 @@ export function InventoryPageContent() {
               <input
                 id="inventory-search-input"
                 type="text"
-                placeholder="Search product or barcode..."
+                placeholder="Search product, barcode or HUID..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 onKeyDown={(e) => {

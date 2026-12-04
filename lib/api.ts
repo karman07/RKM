@@ -1738,6 +1738,10 @@ export interface EditBillPayload {
   sold_at?: string;
   items?: { id: string; final_sale_price?: number; manager_discount?: number }[];
   payment_splits?: { mode: string; amount: number; reference?: string }[];
+  /** Re-assign the bill to another manager. */
+  sold_by_manager_id?: string;
+  /** Replace everyone credited as seller. */
+  sold_by_user_ids?: string[];
   /** Email the corrected invoice and send the WhatsApp update to the customer. */
   notify_customer?: boolean;
 }
