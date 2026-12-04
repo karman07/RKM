@@ -331,7 +331,7 @@ function InventoryContent() {
           </svg>
           <input
             type="text"
-            placeholder="Search by name, SKU or barcode…"
+            placeholder="Search by name, SKU, barcode or HUID…"
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); if (user) loadInventory(user, 1); }}
             className="w-full pl-10 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#7A1C2A] focus:ring-2 focus:ring-[#7A1C2A]/10 focus:bg-white transition-all"
