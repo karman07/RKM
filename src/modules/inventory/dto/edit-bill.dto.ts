@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  IsArray, IsBoolean, IsDateString, IsEmail, IsNumber, IsOptional, IsString, Max, Min, MinLength, ValidateNested,
+  IsArray, IsBoolean, IsDateString, IsEmail, IsMongoId, IsNumber, IsOptional, IsString, Max, Min, MinLength, ValidateNested,
 } from 'class-validator';
 
 export class EditBillCustomerDto {
@@ -43,4 +43,10 @@ export class EditBillDto {
   /** Replaces the bill's payment splits entirely. Investment / advance balance rows must stay exactly as they were. */
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => EditBillSplitDto)
   payment_splits?: EditBillSplitDto[];
+
+  /** Re-assigns the bill to another manager (must be a manager account). Incentives/reports follow the new manager. */
+  @IsOptional() @IsMongoId() sold_by_manager_id?: string;
+
+  /** Replaces everyone credited as seller on the bill (sales team / cashiers / managers). At least one. */
+  @IsOptional() @IsArray() @IsMongoId({ each: true }) sold_by_user_ids?: string[];
 }

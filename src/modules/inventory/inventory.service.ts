@@ -1932,14 +1932,21 @@ export class InventoryService {
         if (dto.sold_by_manager_id && Types.ObjectId.isValid(dto.sold_by_manager_id)) {
           item.sold_by_manager_id = new Types.ObjectId(dto.sold_by_manager_id) as any;
         } else {
-          try {
-            const branch = await this.branchesService.findOne(saleBranchId);
-            if (branch?.manager) {
-              const managerId = branch.manager._id || branch.manager;
-              item.sold_by_manager_id = managerId;
+          // The seller's own manager wins over the branch manager: staff can sell at another branch
+          // (e.g. Nandini / Ayesha / Shivani from Branch 1 selling at Branch 2) and must stay under their manager.
+          const sellerManager = await this.resolveSellerManagerId(normalizeSellerIds(dto.sold_by_user_ids, dto.sold_by_user_id || requestingUserId));
+          if (sellerManager) {
+            item.sold_by_manager_id = sellerManager as any;
+          } else {
+            try {
+              const branch = await this.branchesService.findOne(saleBranchId);
+              if (branch?.manager) {
+                const managerId = branch.manager._id || branch.manager;
+                item.sold_by_manager_id = managerId;
+              }
+            } catch (e) {
+              // No manager found for this branch — keep null, but don't fail the sale
             }
-          } catch (e) {
-            // No manager found for this branch — keep null, but don't fail the sale
           }
         }
       } else {
@@ -3329,7 +3336,7 @@ export class InventoryService {
       }
     }
 
-    const hasChange = dto.customer || dto.sold_at || dto.items?.length || dto.payment_splits;
+    const hasChange = dto.customer || dto.sold_at || dto.items?.length || dto.payment_splits || dto.sold_by_manager_id || dto.sold_by_user_ids?.length;
     if (!hasChange) throw new BadRequestException('Nothing to change.');
 
     const byId = new Map(items.map(i => [String(i._id), i]));
@@ -3343,6 +3350,8 @@ export class InventoryService {
     const before = {
       customer: { name: first.sold_customer_name, phone: first.sold_customer_phone, email: first.sold_customer_email },
       sold_at: first.sold_at,
+      sold_by_manager_id: first.sold_by_manager_id ? String(first.sold_by_manager_id) : null,
+      sold_by_user_ids: this.billSellerIds(first),
       payment_splits: (first.payment_splits ?? []).map((s: any) => ({ mode: s.mode, amount: s.amount, reference: s.reference })),
       items: items.map((i: any) => ({
         id: String(i._id), selling_price: i.selling_price, final_sale_price: i.final_sale_price, manager_discount: i.manager_discount,
@@ -3362,6 +3371,24 @@ export class InventoryService {
         const e = dto.customer.email.trim();
         if (e && !/^\S+@\S+\.\S+$/.test(e)) throw new BadRequestException('Enter a valid email address');
         common.sold_customer_email = e;
+      }
+    }
+
+    // ── manager / sellers ───────────────────────────────────────────────────
+    if (dto.sold_by_manager_id || dto.sold_by_user_ids?.length) {
+      const usersCol = this.inventoryModel.db.collection('users');
+      if (dto.sold_by_manager_id) {
+        const mgr: any = await usersCol.findOne({ _id: new Types.ObjectId(dto.sold_by_manager_id) }, { projection: { role: 1, is_active: 1 } });
+        if (!mgr || mgr.role !== 'manager') throw new BadRequestException('Selected manager was not found or is not a manager account.');
+        common.sold_by_manager_id = new Types.ObjectId(dto.sold_by_manager_id);
+      }
+      if (dto.sold_by_user_ids?.length) {
+        const ids = normalizeSellerIds(dto.sold_by_user_ids);
+        if (!ids.length) throw new BadRequestException('Select at least one salesperson.');
+        const found = await usersCol.countDocuments({ _id: { $in: ids.map(i => new Types.ObjectId(i)) } });
+        if (found !== ids.length) throw new BadRequestException('One or more selected salespersons were not found.');
+        common.sold_by_user_ids = ids.map(i => new Types.ObjectId(i));
+        common.sold_by_user_id = new Types.ObjectId(ids[0]); // always mirrors the first credited seller
       }
     }
 
@@ -3439,11 +3466,17 @@ export class InventoryService {
     }
     if (ops.length) await this.inventoryModel.bulkWrite(ops);
 
-    const updated = await this.inventoryModel.find({ sale_reference: ref, is_deleted: { $ne: true } }).lean();
+    const updated = await this.inventoryModel.find({ sale_reference: ref, is_deleted: { $ne: true } })
+      .populate({ path: 'sold_by_user_id', select: 'name email role' })
+      .populate({ path: 'sold_by_user_ids', select: 'name email role' })
+      .populate({ path: 'sold_by_manager_id', select: 'name email role' })
+      .lean();
     const u0: any = updated[0];
     const after = {
       customer: { name: u0.sold_customer_name, phone: u0.sold_customer_phone, email: u0.sold_customer_email },
       sold_at: u0.sold_at,
+      sold_by_manager_id: u0.sold_by_manager_id ? String(u0.sold_by_manager_id) : null,
+      sold_by_user_ids: this.billSellerIds(u0),
       payment_splits: (u0.payment_splits ?? []).map((s: any) => ({ mode: s.mode, amount: s.amount, reference: s.reference })),
       items: updated.map((i: any) => ({
         id: String(i._id), selling_price: i.selling_price, final_sale_price: i.final_sale_price, manager_discount: i.manager_discount,
@@ -3474,6 +3507,33 @@ export class InventoryService {
    * original) and sends the WhatsApp sale update with the new amount. Never throws — the edit is already saved, so
    * the outcome is reported back for the admin to see instead.
    */
+  /**
+   * The manager a sale should be credited to, based on who sold it: a manager who sells is their own manager,
+   * otherwise the seller's reporting manager. Uses the first credited seller. Null → caller falls back to the
+   * branch manager.
+   */
+  private async resolveSellerManagerId(sellerIds: string[]): Promise<Types.ObjectId | null> {
+    const first = sellerIds[0];
+    if (!first || !Types.ObjectId.isValid(first)) return null;
+    try {
+      const users = this.inventoryModel.db.collection('users');
+      const seller: any = await users.findOne({ _id: new Types.ObjectId(first) }, { projection: { role: 1, reporting_manager_id: 1 } });
+      if (!seller) return null;
+      if (seller.role === 'manager') return seller._id;
+      if (seller.reporting_manager_id && Types.ObjectId.isValid(String(seller.reporting_manager_id))) {
+        const rm: any = await users.findOne({ _id: new Types.ObjectId(String(seller.reporting_manager_id)) }, { projection: { role: 1 } });
+        if (rm?.role === 'manager') return rm._id;
+      }
+    } catch { /* fall back to the branch manager */ }
+    return null;
+  }
+
+  /** Everyone credited as seller on an item, as id strings (falls back to the legacy single seller). */
+  private billSellerIds(i: any): string[] {
+    const ids = i?.sold_by_user_ids?.length ? i.sold_by_user_ids : i?.sold_by_user_id ? [i.sold_by_user_id] : [];
+    return ids.map((x: any) => String(x?._id ?? x));
+  }
+
   private async sendCorrectedInvoice(saleReference: string): Promise<{ email: string; whatsapp: string }> {
     const result = { email: 'skipped', whatsapp: 'skipped' };
     try {
