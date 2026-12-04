@@ -252,7 +252,8 @@ export default function BillModal({ items, date, onClose, onRefunded }: BillModa
       const it: any = items.find((i: any) => String(i._id) === String(u._id));
       if (!it) continue;
       for (const k of ['sold_customer_name', 'sold_customer_phone', 'sold_customer_email', 'sold_at', 'payment_splits',
-        'selling_price', 'final_sale_price', 'manager_discount', 'sale_pricing_snapshot']) it[k] = u[k];
+        'selling_price', 'final_sale_price', 'manager_discount', 'sale_pricing_snapshot',
+        'sold_by_user_id', 'sold_by_user_ids', 'sold_by_manager_id']) it[k] = u[k];
     }
     setEditTick(t => t + 1);
   };
@@ -696,6 +697,9 @@ export default function BillModal({ items, date, onClose, onRefunded }: BillModa
               )}
               {customer?.sold_by_user_id && typeof customer.sold_by_user_id === 'object' && (
                 <div><b>Staff:</b> {(customer.sold_by_user_id as any).name}</div>
+              )}
+              {customer?.sold_by_manager_id && typeof customer.sold_by_manager_id === 'object' && (
+                <div><b>Manager:</b> {(customer.sold_by_manager_id as any).name}</div>
               )}
             </div>
           </div>

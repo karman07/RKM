@@ -844,7 +844,7 @@ export default function InventoryPage() {
           {locationOptions.map(o => <option key={o._id} value={o.value}>{o.label}</option>)}
         </select>
         <div className="flex-1 relative">
-          <input className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-100 bg-slate-50/50 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-600 transition-all" value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setPage(1); }} placeholder="Search by SKU, barcode, item code or product name..." />
+          <input className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-100 bg-slate-50/50 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-600 transition-all" value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setPage(1); }} placeholder="Search by SKU, barcode, item code, HUID or product name..." />
           <svg className="absolute left-3.5 top-3 text-slate-400" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
         </div>
 

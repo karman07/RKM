@@ -28,6 +28,7 @@ const PERMISSION_GROUPS = [
       { key: 'purchase-orders',    label: 'Purchase Orders' },
       { key: 'suppliers',          label: 'Supplier Network' },
       { key: 'stock-issues',       label: 'Sales Stock Issue (Gate Pass)' },
+      { key: 'gold-melting',       label: 'Gold Melting' },
       { key: 'branches',           label: 'Branch Network' },
       { key: 'analytics.branches', label: 'Branch Analytics' },
       { key: 'refunds',            label: 'Return Requests' },

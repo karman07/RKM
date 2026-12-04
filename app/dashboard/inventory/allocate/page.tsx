@@ -308,7 +308,7 @@ export default function BranchAllocationPage() {
             <input
               value={search}
               onChange={e => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search by barcode or item code..."
+              placeholder="Search by barcode, item code or HUID..."
               className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
             />
             <svg className="absolute left-3 top-3 text-slate-300" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>

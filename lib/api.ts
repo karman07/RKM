@@ -334,7 +334,11 @@ export interface InventoryItem {
   source?: string;
   reason?: string;
   location: string;
-  status: 'available' | 'sold' | 'reserved' | 'damaged' | 'returned' | 'returned_to_vendor';
+  status: 'available' | 'sold' | 'reserved' | 'damaged' | 'returned' | 'returned_to_vendor' | 'melted';
+  /** Actual weights of this piece in grams (from the inventory record, not the product template) */
+  gross_weight?: number;
+  net_weight?: number;
+  stone_weight?: number;
   /** Auto-locked from Product.purchase_price at ingress — cannot be changed */
   purchase_price: number;
   selling_price: number;
@@ -1317,6 +1321,121 @@ export const raiseVendorReturnOrder = (id: string) =>
 
 export const cancelVendorReturnOrder = (id: string) =>
   request<VendorReturnOrder>(`/vendor-returns/${id}/cancel`, { method: 'POST' });
+
+// ─── Gold Melting (melt stock back, build new ornaments from the recovered gold) ───
+
+export type MeltBatchStatus = 'draft' | 'melting' | 'completed' | 'cancelled';
+
+export interface MeltBatchItem {
+  inventory_item_id: string;
+  name?: string;
+  sku?: string;
+  unique_item_code?: string;
+  metal_type?: string;
+  purity?: string;
+  images?: string[];
+  gross_weight: number;
+  net_weight: number;
+  stone_weight: number;
+  fine_weight: number;
+  purchase_price: number;
+}
+
+export interface MeltAllocation {
+  _id: string;
+  inventory_item_id: string;
+  name?: string;
+  unique_item_code?: string;
+  fine_weight_used: number;
+  note?: string;
+  allocated_at: string;
+}
+
+export interface MeltBatch {
+  _id: string;
+  batch_number: string;
+  status: MeltBatchStatus;
+  items: MeltBatchItem[];
+  total_gross_weight: number;
+  total_net_weight: number;
+  total_stone_weight: number;
+  expected_fine_weight: number;
+  total_purchase_value: number;
+  refiner_name: string;
+  melting_charge: number;
+  recovered_fine_weight: number;
+  loss_weight: number;
+  loss_percent: number;
+  gold_rate_at_completion: number;
+  allocations: MeltAllocation[];
+  pool_used: number;
+  pool_balance: number;
+  reason: string;
+  notes: string;
+  melting_started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  createdAt?: string;
+}
+
+export interface MeltDashboard {
+  generated_at: string;
+  gold_rate: number;
+  loss_threshold: number;
+  status_counts: Record<MeltBatchStatus, number>;
+  kpis: {
+    pieces_melted: number;
+    gross_weight_melted: number;
+    fine_gold_sent: number;
+    fine_gold_at_refiner: number;
+    fine_gold_recovered: number;
+    loss_weight: number;
+    loss_percent: number;
+    loss_value: number;
+    pool_balance: number;
+    pool_value: number;
+    pool_used: number;
+    reuse_percent: number;
+    open_batches: number;
+    melting_charges: number;
+    ornaments_built: number;
+  };
+  trend: { month: string; melted: number; recovered: number; loss: number; reused: number; batches: number; loss_percent: number }[];
+  refiners: { refiner: string; batches: number; expected: number; loss: number; loss_percent: number; charges: number }[];
+  alerts: { _id: string; batch_number: string; refiner_name: string; expected_fine_weight: number; recovered_fine_weight: number; loss_weight: number; loss_percent: number; completed_at: string }[];
+}
+
+export const getMeltDashboard = (months = 6, lossThreshold = 1) =>
+  request<MeltDashboard>(`/gold-melting/dashboard?months=${months}&loss_threshold=${lossThreshold}`);
+
+export const getMeltBatches = (page = 1, limit = 20, params?: { status?: string; search?: string }) => {
+  const qs = new URLSearchParams({ page: String(page), limit: String(limit), ...(params?.status ? { status: params.status } : {}), ...(params?.search ? { search: params.search } : {}) }).toString();
+  return request<{ data: MeltBatch[]; meta: any }>(`/gold-melting?${qs}`);
+};
+
+export const getMeltBatch = (id: string) => request<MeltBatch>(`/gold-melting/${id}`);
+
+export const createMeltBatch = (payload: { item_ids: string[]; refiner_name?: string; melting_charge?: number; reason?: string; notes?: string }) =>
+  request<MeltBatch>('/gold-melting', { method: 'POST', body: JSON.stringify(payload) });
+
+export const startMeltBatch = (id: string) => request<MeltBatch>(`/gold-melting/${id}/start`, { method: 'POST' });
+
+export const completeMeltBatch = (id: string, payload: { recovered_fine_weight: number; melting_charge?: number; notes?: string }) =>
+  request<MeltBatch>(`/gold-melting/${id}/complete`, { method: 'POST', body: JSON.stringify(payload) });
+
+export const cancelMeltBatch = (id: string) => request<MeltBatch>(`/gold-melting/${id}/cancel`, { method: 'POST' });
+
+export const allocateMeltGold = (id: string, payload: { inventory_item_id: string; fine_weight_used: number; note?: string }) =>
+  request<MeltBatch>(`/gold-melting/${id}/allocations`, { method: 'POST', body: JSON.stringify(payload) });
+
+export const createStockFromMelt = (id: string, payload: {
+  product_id: string; gross_weight: number; net_weight: number; stone_weight?: number;
+  branch_id?: string; location?: 'store' | 'warehouse'; hallmark?: string; fine_weight_used?: number; note?: string;
+}) => request<{ batch: MeltBatch; item: { _id: string; unique_item_code: string; barcode: string } }>(
+  `/gold-melting/${id}/create-stock`, { method: 'POST', body: JSON.stringify(payload) });
+
+export const removeMeltAllocation = (id: string, allocationId: string) =>
+  request<MeltBatch>(`/gold-melting/${id}/allocations/${allocationId}`, { method: 'DELETE' });
 
 // ─── Stock Issue Challans (sales-team outward gate pass) ─────────────────────
 
@@ -3424,6 +3543,10 @@ export interface EditBillPayload {
   sold_at?: string;
   items?: { id: string; final_sale_price?: number; manager_discount?: number }[];
   payment_splits?: { mode: string; amount: number; reference?: string }[];
+  /** Re-assign the bill to another manager. */
+  sold_by_manager_id?: string;
+  /** Replace everyone credited as seller. */
+  sold_by_user_ids?: string[];
   /** Email the corrected invoice and send the WhatsApp update to the customer. */
   notify_customer?: boolean;
 }

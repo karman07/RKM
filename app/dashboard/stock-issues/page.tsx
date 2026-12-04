@@ -258,7 +258,7 @@ export default function StockIssuesPage() {
           </div>
 
           <div>
-            <input placeholder="Search available items by name, SKU, code or barcode…" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm" value={itemSearch} onChange={e => setItemSearch(e.target.value)} />
+            <input placeholder="Search available items by name, SKU, code, barcode or HUID…" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm" value={itemSearch} onChange={e => setItemSearch(e.target.value)} />
             <div className="mt-2 max-h-56 overflow-y-auto border border-slate-100 rounded-xl divide-y divide-slate-50">
               {available.length === 0 && <p className="p-4 text-xs text-slate-400 text-center">No available items match.</p>}
               {available.map(it => (
