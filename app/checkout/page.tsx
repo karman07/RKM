@@ -87,9 +87,9 @@ export default function CheckoutPage() {
     if (!customer) return;
     setForm((f) => ({
       ...f,
-      name: customer.name || f.name,
-      email: customer.email || f.email,
-      phone: customer.phone || f.phone,
+      name: customer.name || "",
+      email: customer.email || "",
+      phone: customer.phone || "",
     }));
   }, [customer]);
 
@@ -175,15 +175,29 @@ export default function CheckoutPage() {
 
   function set(k: keyof typeof form) { return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm(f => ({ ...f, [k]: e.target.value })); }
 
-  // OTP / sign-in is asked here, at the very end of the purchase — not when items are added to the bag.
-  function handlePayClick() {
-    const required = ["name", "email", "phone", "address", "city", "pincode"] as const;
-    if (required.some(k => !form[k])) { toast.error("Please fill all required fields."); return; }
+  // Sign-in / account creation is asked here, when checkout starts — not when items are added to the bag.
+  const [wantsDetails, setWantsDetails] = useState(false);
+  function goToDetails() {
     if (!authToken) {
-      toast.info("Please verify your mobile number with an OTP to place your order.");
+      setWantsDetails(true);
+      toast.info("Please sign in or create your account to continue with your order.");
       dispatch(openAuthDialog());
       return;
     }
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  // As soon as the customer signs in / registers in the dialog, carry on to the details step.
+  useEffect(() => {
+    if (authToken && wantsDetails) {
+      setWantsDetails(false);
+      setStep(2);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [authToken, wantsDetails]);
+
+  function handlePayClick() {
+    if (!authToken) { goToDetails(); return; }
     handlePlaceOrder();
   }
 
@@ -289,31 +303,28 @@ export default function CheckoutPage() {
                   required
                   placeholder="Full Name *"
                   value={form.name}
-                  onChange={set("name")}
-                  readOnly={!!customer}
-                  className={`col-span-2 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 ${customer ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+                  readOnly
+                  className="col-span-2 bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
                 />
                 <input
                   required
                   type="email"
                   placeholder="Email *"
                   value={form.email}
-                  onChange={set("email")}
-                  readOnly={!!customer}
-                  className={`border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 ${customer ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+                  readOnly
+                  className="bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
                 />
                 <input
                   required
                   type="tel"
                   placeholder="Phone *"
                   value={form.phone}
-                  onChange={set("phone")}
-                  readOnly={!!customer}
-                  className={`border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 ${customer ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+                  readOnly
+                  className="bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
                 />
               </div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                {customer ? "Contact details are auto-filled from your profile and cannot be edited here." : "Enter your contact details. You will verify your mobile number with an OTP when you pay."}
+                Contact details are auto-filled from your profile and cannot be edited here.
               </p>
             </section>
 
@@ -383,9 +394,9 @@ export default function CheckoutPage() {
 
             {step === 1 ? (
             <div className="flex flex-col sm:flex-row gap-4 pt-4">
-              <button onClick={() => { setStep(2); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              <button onClick={goToDetails}
                 className="flex-1 flex items-center justify-center gap-3 bg-[#5C0828] text-white px-10 py-5 rounded-full text-[11px] font-black uppercase tracking-[0.3em] hover:bg-[#B8975A] transition-all duration-500 shadow-2xl">
-                Continue to Your Details →
+                {authToken ? "Continue to Your Details →" : "Sign In / Create Account to Continue →"}
               </button>
               <Link href="/cart" className="px-8 py-5 text-[10px] font-black uppercase tracking-[0.3em] text-[#7A8C85] hover:text-[#5C0828] transition-colors flex items-center justify-center">
                 ← Return to Bag
