@@ -6,7 +6,7 @@ import { editBill, getCashiersByBranch, type InventoryItem, type EditBillPayload
 
 const MODES = [
   ['cash', 'Cash'], ['card', 'Card'], ['upi', 'UPI'], ['bank_transfer', 'Bank transfer'],
-  ['cheque', 'Cheque'], ['emi', 'EMI'], ['gold_exchange', 'Gold exchange'], ['other', 'Other'],
+  ['cheque', 'Cheque'], ['emi', 'EMI'], ['gold_exchange', 'Old gold exchange'], ['previous_bill_adjustment', 'Previous bill adjustment'], ['other', 'Other'],
 ] as const;
 const LOCKED = ['investment_balance', 'advance_balance'];
 const MODE_LABEL = Object.fromEntries([...MODES, ['investment_balance', 'Investment balance'], ['advance_balance', 'Advance balance']]) as Record<string, string>;

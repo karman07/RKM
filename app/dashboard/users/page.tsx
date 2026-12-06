@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import {
   getBranches, getUsers, getWorkers, createUser, updateUser, deleteUser, restoreUser, getCustomRoles,
   markWorkerAttendance, staticUrl, uploadUserDoc, uploadUserAvatar, generateUserDocument,
-  getSettings,
+  getSettings, downloadEmployeesExcel,
   type User, type Branch, type CustomRole, type DocumentType, type AppSettings,
 } from '@/lib/api';
 import Modal from '@/components/Modal';
@@ -191,6 +191,7 @@ export default function UsersPage() {
   const [loading, setLoading]       = useState(true);
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'active' | 'deleted' | 'all'>('active');
+  const [exporting, setExporting] = useState(false);
   const [page, setPage]             = useState(1);
   const [total, setTotal]           = useState(0);
   const limit = 10;
@@ -541,13 +542,28 @@ export default function UsersPage() {
             Manage Principal, Manager, and Operational Personnels
           </p>
         </div>
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={async () => {
+              setExporting(true);
+              try { await downloadEmployeesExcel(statusFilter); }
+              catch { alert('Could not download the employee sheet. Please try again.'); }
+              finally { setExporting(false); }
+            }}
+            disabled={exporting}
+            title={`Excel of all details for ${statusFilter === 'active' ? 'current' : statusFilter === 'deleted' ? 'removed' : 'all'} employees`}
+            className="flex items-center gap-2 border border-slate-300 hover:border-blue-500 hover:text-blue-600 text-slate-700 px-5 py-3.5 rounded-2xl transition-all disabled:opacity-50 font-bold text-sm tracking-wide"
+          >
+            {exporting ? 'Preparing…' : 'Export Excel'}
+          </button>
         <button
-          onClick={openCreate}
-          className="flex items-center gap-3 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-6 py-3.5 rounded-2xl transition-all shadow-lg shadow-blue-600/20 group"
+            onClick={openCreate}
+            className="flex items-center gap-3 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-6 py-3.5 rounded-2xl transition-all shadow-lg shadow-blue-600/20 group"
         >
-          <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform duration-300" />
-          <span className="font-bold text-sm tracking-wide">Add New Employee</span>
-        </button>
+            <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform duration-300" />
+            <span className="font-bold text-sm tracking-wide">Add New Employee</span>
+          </button>
+        </div>
       </div>
 
       {/* Role filter */}

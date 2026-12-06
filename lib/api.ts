@@ -288,6 +288,7 @@ export interface Product {
   occasion?: string;
   status: string;
   in_stock?: boolean;
+  show_online?: boolean;
   metal_type: string;
   purity: string;
   metal_color?: string;
@@ -647,6 +648,18 @@ export const uploadCompanyLogo = async (file: File): Promise<{ url: string }> =>
     body: form,
   });
   if (!res.ok) throw new Error('Logo upload failed');
+  return res.json();
+};
+
+export const uploadBannerMedia = async (file: File): Promise<{ url: string }> => {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`${API_BASE}/uploads/banners`, {
+    method: 'POST',
+    headers: authHeadersMultipart(),
+    body: form,
+  });
+  if (!res.ok) throw new Error('Banner upload failed');
   return res.json();
 };
 
@@ -1562,6 +1575,8 @@ export interface AppSettings {
   company_email?: string;
   company_gstin?: string;
   company_logo_url?: string;
+  social_links?: Record<string, string>;
+  homepage_banners?: Array<{ type: 'image' | 'video'; url: string; link?: string; alt?: string; active?: boolean }>;
   hr_probation_months?: number;
   hr_probation_notice_days?: number;
   hr_notice_period_days?: number;
@@ -3572,3 +3587,56 @@ export interface BillEditLog {
 /** Audit trail of every edit made to a bill, newest first. */
 export const getBillEditHistory = (saleReference: string) =>
   request<BillEditLog[]>(`/inventory/bill/${encodeURIComponent(saleReference)}/edit-history`);
+
+
+// ── Bulk product import / bulk images ────────────────────────────────────────
+export interface BulkImportResult {
+  created: number;
+  failed: number;
+  skus: string[];
+  errors: { row: number; name: string; error: string }[];
+}
+export interface BulkImagesResult {
+  matched: { sku: string; added: number }[];
+  unmatched: string[];
+  total_files: number;
+}
+
+export const downloadProductImportTemplate = async (): Promise<void> => {
+  const res = await fetch(`${API_BASE}/products/import-template`, { headers: authHeadersMultipart() });
+  if (!res.ok) throw new Error('Could not download the template');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'product-import-template.xlsx';
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+export const bulkImportProducts = async (file: File): Promise<BulkImportResult> => {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`${API_BASE}/products/bulk-import`, { method: 'POST', headers: authHeadersMultipart(), body: form });
+  if (!res.ok) throw new Error(await extractUploadError(res, 'Import failed'));
+  return res.json();
+};
+
+export const bulkUploadProductImages = async (files: File[]): Promise<BulkImagesResult> => {
+  const form = new FormData();
+  files.forEach((f) => form.append('files', f));
+  const res = await fetch(`${API_BASE}/uploads/products-bulk/images`, { method: 'POST', headers: authHeadersMultipart(), body: form });
+  if (!res.ok) throw new Error(await extractUploadError(res, 'Image upload failed'));
+  return res.json();
+};
+
+/** Downloads every employee detail on file as an Excel workbook (admin only). */
+export const downloadEmployeesExcel = async (status: 'active' | 'deleted' | 'all' = 'active'): Promise<void> => {
+  const res = await fetch(`${API_BASE}/users/export/excel?status=${status}`, { headers: authHeadersMultipart() });
+  if (!res.ok) throw new Error('Could not download the employee sheet');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `employees-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+};

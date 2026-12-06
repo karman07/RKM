@@ -50,6 +50,8 @@ function friendlyPaymentMode(mode?: string | null): string {
   if (!mode) return 'CASH';
   if (mode === 'investment_balance') return 'INVESTMENT PLAN';
   if (mode === 'advance_balance') return 'ADVANCE PAYMENT';
+  if (mode === 'gold_exchange') return 'OLD GOLD EXCHANGE';
+  if (mode === 'previous_bill_adjustment') return 'PREVIOUS BILL ADJUSTMENT';
   return mode.toUpperCase().replace(/_/g, ' ');
 }
 
@@ -809,6 +811,68 @@ export default function BillModal({ items, date, onClose, onRefunded }: BillModa
             </tfoot>
           </table>
         </div>
+
+        {/* ── GOLD RATE & MAKING CHARGES ───────────────────────── */}
+        {itemRows.some(r => r.makingCharge > 0 || r.metalPrice > 0) && (
+          <div style={{ borderTop: '1.5px solid #000', padding: '8px 16px', fontSize: '9px' }}>
+            <div style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.5px', fontSize: '8px', color: '#333', marginBottom: '6px' }}>Gold Rate &amp; Making Charges</div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid #ddd', color: '#666' }}>
+                  <th style={{ textAlign: 'left', padding: '3px 0', fontWeight: 600 }}>Item</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0', fontWeight: 600 }}>Current Rate (₹/g)</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0', fontWeight: 600 }}>Fixed Making (₹)</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0', fontWeight: 600 }}>Making Discount (₹)</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0', fontWeight: 600 }}>Discounted Making (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {itemRows.map((r, ri) => {
+                  const rate = Number(r.billableWeight) > 0 ? r.metalPrice / Number(r.billableWeight) : 0;
+                  const waiver = rs((r.item as any).making_charges_discount) + rs((r.item as any).advance_making_charges_discount);
+                  const makingDiscount = Math.min(r.makingCharge, waiver + (r.subtotal > 0 ? (r.discountAmt * r.makingCharge) / r.subtotal : 0));
+                  return (
+                    <tr key={ri} style={{ borderBottom: '1px dotted #eee' }}>
+                      <td style={{ padding: '4px 0' }}>{r.product?.name ?? (r.item as any).name ?? '—'}</td>
+                      <td style={{ padding: '4px 0', textAlign: 'right' }}>{rate > 0 ? fmt(rate) : '—'}</td>
+                      <td style={{ padding: '4px 0', textAlign: 'right' }}>{fmt(r.makingCharge)}</td>
+                      <td style={{ padding: '4px 0', textAlign: 'right', color: '#7A1C2A' }}>{makingDiscount > 0 ? `- ${fmt(makingDiscount)}` : '—'}</td>
+                      <td style={{ padding: '4px 0', textAlign: 'right', fontWeight: 700 }}>{fmt(Math.max(0, r.makingCharge - makingDiscount))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* ── OLD GOLD & PREVIOUS BILL ADJUSTMENT ──────────────── */}
+        {sharedPaymentSplits.some(sp => ['gold_exchange', 'previous_bill_adjustment'].includes(sp.mode) && rs(sp.amount) > 0) && (
+          <div style={{ borderTop: '1.5px solid #000', padding: '8px 16px', fontSize: '9px' }}>
+            <div style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.5px', fontSize: '8px', color: '#333', marginBottom: '6px' }}>Old Gold &amp; Previous Bill Adjustment</div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid #ddd', color: '#666' }}>
+                  <th style={{ textAlign: 'left', padding: '3px 0', fontWeight: 600 }}>Adjustment</th>
+                  <th style={{ textAlign: 'left', padding: '3px 0', fontWeight: 600 }}>Details</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0', fontWeight: 600 }}>Amount Adjusted (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sharedPaymentSplits.filter(sp => ['gold_exchange', 'previous_bill_adjustment'].includes(sp.mode) && rs(sp.amount) > 0).map((sp, si) => (
+                  <tr key={si} style={{ borderBottom: '1px dotted #eee' }}>
+                    <td style={{ padding: '4px 0', fontWeight: 700 }}>{sp.mode === 'gold_exchange' ? 'Old Gold' : 'Previous Bill'}</td>
+                    <td style={{ padding: '4px 0', color: '#555' }}>{sp.reference || '—'}</td>
+                    <td style={{ padding: '4px 0', textAlign: 'right', fontWeight: 700 }}>- ₹{fmt(sp.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ marginTop: '6px', display: 'flex', justifyContent: 'space-between', fontWeight: 700, borderTop: '1px solid #ddd', paddingTop: '5px' }}>
+              <span>Final Payable After Adjustments</span><span>₹{fmt(totalPayable)}</span>
+            </div>
+          </div>
+        )}
 
         {/* ── PAYMENT + TOTALS ─────────────────────────────────── */}
         <div style={{ borderTop: '1.5px solid #000', display: 'grid', gridTemplateColumns: '1fr 1fr', fontSize: '9.5px' }}>

@@ -10,6 +10,7 @@ import {
 } from '@/lib/api';
 import { computePrice } from '@/lib/pricing';
 import Modal from '@/components/Modal';
+import BulkUploadModal from '@/components/BulkUploadModal';
 import { useSettings } from '@/components/SettingsContext';
 
 // ─── Default metal-purity mappings (fallback if lookups don't have description) ──
@@ -210,6 +211,7 @@ const MAKING_CHARGE_SHORT_LABELS: Record<string, string> = {
 export default function ProductsPage() {
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [lookupGroups, setLookupGroups] = useState<Record<string, Lookup[]>>({});
   const [total, setTotal] = useState(0);
@@ -885,6 +887,9 @@ export default function ProductsPage() {
           <p className="text-sm font-medium text-slate-500 mt-2">Executive curation of {total} artisan masterpieces across global collections.</p>
         </div>
         <div className="flex gap-3">
+          <button onClick={() => setBulkOpen(true)} className="px-6 py-4 rounded-[1.5rem] border border-slate-300 text-slate-700 text-[11px] font-black uppercase tracking-[0.2em] hover:border-blue-500 hover:text-blue-600 transition-all active:scale-95">
+            Bulk Upload
+          </button>
           <button onClick={openCreate} className="px-6 py-4 rounded-[1.5rem] bg-blue-600 text-white text-[11px] font-black uppercase tracking-[0.2em] shadow-2xl shadow-blue-600/20 hover:bg-blue-700 transition-all active:scale-95 flex items-center gap-3">
             <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path d="M12 5v14M5 12h14" /></svg>
             Add Masterpiece
@@ -977,6 +982,7 @@ export default function ProductsPage() {
                 <th className="px-8 py-6 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Composition</th>
                 <th className="px-8 py-6 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Net Weight</th>
                 <th className="px-8 py-6 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Liquidation</th>
+                <th className="px-8 py-6 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Show Online</th>
                 <th className="px-8 py-6 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] text-right">Actions</th>
               </tr>
             </thead>
@@ -1048,6 +1054,28 @@ export default function ProductsPage() {
                         })()}
                       </td>
                       <td className="px-8 py-5">
+                        {(() => {
+                          const online = (p as any).show_online !== false;
+                          return (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={online}
+                              title={online ? 'Visible on website & app — click to hide' : 'Hidden from website & app — click to show'}
+                              onClick={async () => {
+                                const next = !online;
+                                setProducts((prev) => prev.map((x) => (x._id === p._id ? ({ ...x, show_online: next } as any) : x)));
+                                try { await updateProduct(p._id, { show_online: next }); }
+                                catch { setProducts((prev) => prev.map((x) => (x._id === p._id ? ({ ...x, show_online: online } as any) : x))); }
+                              }}
+                              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${online ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                            >
+                              <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${online ? 'translate-x-6' : 'translate-x-1'}`} />
+                            </button>
+                          );
+                        })()}
+                      </td>
+                      <td className="px-8 py-5">
                         <div className="flex items-center justify-end gap-1">
                           <button onClick={() => openPricing(p)} title="Fiscal Breakdown" className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-400 hover:bg-amber-50 hover:text-amber-600 transition-all active:scale-90">
                             <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
@@ -1099,6 +1127,8 @@ export default function ProductsPage() {
       </div>
 
       {/* Create/Edit Modal */}
+      <BulkUploadModal open={bulkOpen} onClose={() => setBulkOpen(false)} onDone={() => load()} />
+
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editTarget ? 'Edit Product' : 'Add Product'} width="max-w-2xl">
         <div className="space-y-5">
           {formError && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{formError}</div>}

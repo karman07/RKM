@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { updateSettings, syncAllInventoryPrices, getLookups, uploadCompanyLogo, staticUrl, type Lookup, API_BASE } from '@/lib/api';
+import { updateSettings, syncAllInventoryPrices, getLookups, uploadCompanyLogo, uploadBannerMedia, staticUrl, type Lookup, API_BASE } from '@/lib/api';
 import { useSettings } from '@/components/SettingsContext';
 import { useAppTheme } from '@/components/AppThemeContext';
 import { APP_THEME } from '@/lib/theme-constants';
@@ -116,6 +116,10 @@ export default function SettingsPage() {
   const [hrTransportPct,  setHrTransportPct]  = useState('10');
   const [hrSpecialPct,    setHrSpecialPct]    = useState('20');
   const [uploadingLogo,   setUploadingLogo]   = useState(false);
+  // Public website content
+  const [socialLinks, setSocialLinks] = useState<Record<string, string>>({ instagram: '', facebook: '', linkedin: '', youtube: '' });
+  const [banners, setBanners] = useState<Array<{ type: 'image' | 'video'; url: string; link?: string; alt?: string; active?: boolean }>>([]);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   // Security
   const [staffSessionExpiry, setStaffSessionExpiry] = useState('24');
   const [staffIdleTimeout, setStaffIdleTimeout] = useState('60');
@@ -220,6 +224,8 @@ export default function SettingsPage() {
     setCompanyEmail(settings.company_email ?? '');
     setCompanyGstin(settings.company_gstin ?? '');
     setCompanyLogoUrl(settings.company_logo_url ?? '');
+    setSocialLinks({ instagram: '', facebook: '', linkedin: '', youtube: '', ...(settings.social_links ?? {}) });
+    setBanners(settings.homepage_banners ?? []);
     setHrProbation(String(settings.hr_probation_months ?? 6));
     setHrProbationNotice(String(settings.hr_probation_notice_days ?? 7));
     setHrNotice(String(settings.hr_notice_period_days ?? 30));
@@ -306,6 +312,8 @@ export default function SettingsPage() {
         company_email:    companyEmail.trim(),
         company_gstin:    companyGstin.trim(),
         company_logo_url: companyLogoUrl,
+        social_links: socialLinks,
+        homepage_banners: banners,
         hr_probation_months:        Number(hrProbation) || 6,
         hr_probation_notice_days:   Number(hrProbationNotice) || 7,
         hr_notice_period_days:      Number(hrNotice) || 30,
@@ -762,6 +770,79 @@ return (
             </div>
             <div className="rounded-2xl p-4" style={{ backgroundColor: theme === 'light' ? '#fffbeb' : '#2d2412' }}>
               <p className="text-[10px] font-medium" style={{ color: theme === 'light' ? '#92400e' : '#fbbf24' }}>Tip: Set Charge to 0 for free zones. Orders above the free delivery threshold get free delivery regardless of zone.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Website: homepage banners & social links ── */}
+      <section className="rounded-[2rem] border overflow-hidden shadow-sm" style={{ backgroundColor: colors.bg, borderColor: colors.border }}>
+        <div className="px-8 py-6 border-b flex items-center gap-3" style={{ borderColor: colors.border }}>
+          <div className="w-1.5 h-7 rounded-full" style={{ backgroundColor: '#B8975A' }} />
+          <div>
+            <h2 className="text-[15px] font-bold" style={{ color: colors.textMain }}>Website Banners &amp; Social Links</h2>
+            <p className="text-[11px] mt-0.5" style={{ color: colors.textMuted }}>Homepage banner slides (image or short video) and the social pages shown on the website footer and Contact Us page. Press Save at the bottom to publish.</p>
+          </div>
+        </div>
+        <div className="px-8 py-6 space-y-8">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-widest mb-3" style={{ color: colors.textMuted }}>Social Page Links</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {(['instagram', 'facebook', 'linkedin', 'youtube'] as const).map((k) => (
+                <div key={k}>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest mb-1 capitalize" style={{ color: colors.textMuted }}>{k}</label>
+                  <input type="url" value={socialLinks[k] ?? ''} placeholder={`https://www.${k}.com/your-page`}
+                    onChange={(e) => setSocialLinks((p) => ({ ...p, [k]: e.target.value }))}
+                    className="w-full px-4 py-2.5 border rounded-xl text-sm outline-none" style={{ borderColor: colors.border, color: colors.textMain, backgroundColor: 'transparent' }} />
+                </div>
+              ))}
+            </div>
+            <p className="text-[10px] mt-2" style={{ color: colors.textMuted }}>Leave a field empty to hide that icon on the website.</p>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-[11px] font-black uppercase tracking-widest" style={{ color: colors.textMuted }}>Homepage Banner Slides</p>
+              <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 border rounded-xl text-[11px] font-bold transition-all hover:border-[#B8975A] hover:text-[#B8975A]" style={{ borderColor: colors.border, color: colors.textMuted }}>
+                {uploadingBanner ? 'Uploading…' : '+ Add image / video'}
+                <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" className="hidden" disabled={uploadingBanner || banners.length >= 10}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadingBanner(true);
+                    try {
+                      const { url } = await uploadBannerMedia(file);
+                      setBanners((b) => [...b, { type: file.type.startsWith('video/') ? 'video' : 'image', url, link: '', alt: '', active: true }]);
+                      showToast('Uploaded. Press Save to publish.', 'success');
+                    } catch { showToast('Banner upload failed (images up to 50 MB; videos mp4/webm)', 'danger'); }
+                    finally { setUploadingBanner(false); e.target.value = ''; }
+                  }} />
+              </label>
+            </div>
+            <p className="text-[10px] mb-4" style={{ color: colors.textMuted }}>Use bright, simple artwork — wide landscape images (about 1920×700) or a short silent MP4. Slides rotate automatically; with no active slide the website shows its default banner.</p>
+            {banners.length === 0 && <p className="text-xs py-6 text-center border border-dashed rounded-xl" style={{ borderColor: colors.border, color: colors.textMuted }}>No banners yet.</p>}
+            <div className="space-y-3">
+              {banners.map((b, i) => (
+                <div key={i} className="flex flex-col sm:flex-row gap-4 p-4 border rounded-2xl" style={{ borderColor: colors.border }}>
+                  <div className="w-full sm:w-48 h-24 rounded-xl overflow-hidden bg-slate-100 flex-shrink-0">
+                    {b.type === 'video'
+                      ? <video src={staticUrl(b.url)} muted className="w-full h-full object-cover" />
+                      : <img src={staticUrl(b.url)} alt={b.alt || 'Banner'} className="w-full h-full object-cover" />}
+                  </div>
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input value={b.link ?? ''} placeholder="Click link (e.g. /products or https://…)" onChange={(e) => setBanners((arr) => arr.map((x, j) => j === i ? { ...x, link: e.target.value } : x))}
+                      className="px-3 py-2 border rounded-lg text-xs outline-none" style={{ borderColor: colors.border, color: colors.textMain, backgroundColor: 'transparent' }} />
+                    <input value={b.alt ?? ''} placeholder="Description (for accessibility)" onChange={(e) => setBanners((arr) => arr.map((x, j) => j === i ? { ...x, alt: e.target.value } : x))}
+                      className="px-3 py-2 border rounded-lg text-xs outline-none" style={{ borderColor: colors.border, color: colors.textMain, backgroundColor: 'transparent' }} />
+                    <div className="flex items-center gap-4 text-[11px] font-bold sm:col-span-2" style={{ color: colors.textMuted }}>
+                      <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={b.active !== false} onChange={(e) => setBanners((arr) => arr.map((x, j) => j === i ? { ...x, active: e.target.checked } : x))} /> Show on website</label>
+                      <button type="button" disabled={i === 0} onClick={() => setBanners((arr) => { const c = [...arr]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })} className="disabled:opacity-30 hover:text-slate-800">↑ Up</button>
+                      <button type="button" disabled={i === banners.length - 1} onClick={() => setBanners((arr) => { const c = [...arr]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })} className="disabled:opacity-30 hover:text-slate-800">↓ Down</button>
+                      <button type="button" onClick={() => setBanners((arr) => arr.filter((_, j) => j !== i))} className="text-red-400 hover:text-red-600 ml-auto">Remove</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
