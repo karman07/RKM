@@ -10,6 +10,14 @@ import { Reimbursement, ReimbursementSchema } from '../hr/schemas/reimbursement.
 import { SettingsModule } from '../settings/settings.module';
 import { IncentiveModule } from '../incentives/incentive.module';
 import { SalesModule } from '../sales/sales.module';
+import { HrModule } from '../hr/hr.module';
+import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
+import { EmployeeExportService } from './employee-export.service';
+import { Incentive, IncentiveSchema } from '../incentives/schemas/incentive.schema';
+import { LocationViolation, LocationViolationSchema } from '../location-violations/schemas/location-violation.schema';
+import { InventoryItem, InventoryItemSchema } from '../inventory/schemas/inventory-item.schema';
+import { StockIssue, StockIssueSchema } from '../stock-issues/schemas/stock-issue.schema';
+import { SaleEnquiry, SaleEnquirySchema } from '../sales/schemas/sale-enquiry.schema';
 
 @Module({
   imports: [
@@ -19,12 +27,19 @@ import { SalesModule } from '../sales/sales.module';
       { name: LeaveRequest.name, schema: LeaveRequestSchema },
       { name: Holiday.name, schema: HolidaySchema },
       { name: Reimbursement.name, schema: ReimbursementSchema },
+      { name: Incentive.name, schema: IncentiveSchema },
+      { name: LocationViolation.name, schema: LocationViolationSchema },
+      { name: InventoryItem.name, schema: InventoryItemSchema },
+      { name: StockIssue.name, schema: StockIssueSchema },
+      { name: SaleEnquiry.name, schema: SaleEnquirySchema },
     ]),
     SettingsModule,
     IncentiveModule,
     SalesModule,
+    HrModule,
+    CustomFieldsModule,
   ],
   controllers: [PayrollController],
-  providers: [PayrollService],
+  providers: [PayrollService, EmployeeExportService],
 })
 export class PayrollModule {}

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { PayrollService } from './payroll.service';
+import { EmployeeExportService } from './employee-export.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
@@ -9,7 +10,23 @@ import { UserRole } from '../../users/schemas/user.schema';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('payroll')
 export class PayrollController {
-  constructor(private readonly payrollService: PayrollService) {}
+  constructor(
+    private readonly payrollService: PayrollService,
+    private readonly employeeExport: EmployeeExportService,
+  ) {}
+
+  /** GET /payroll/:userId/export/excel — one workbook, a sheet per topic, everything on file for one employee. */
+  @Get(':userId/export/excel')
+  @Roles(UserRole.ADMIN)
+  async exportEmployee(@Param('userId') userId: string, @Res() res: Response) {
+    const { buffer, name } = await this.employeeExport.build(userId);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="employee-${name}.xlsx"`,
+      'Content-Length': buffer.length,
+    });
+    res.end(buffer);
+  }
 
   @Get('summary')
   @Roles(UserRole.ADMIN)
