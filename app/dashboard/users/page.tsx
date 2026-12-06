@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import {
   getBranches, getUsers, getWorkers, createUser, updateUser, deleteUser, restoreUser, getCustomRoles,
   markWorkerAttendance, staticUrl, uploadUserDoc, uploadUserAvatar, generateUserDocument,
-  getSettings, downloadEmployeesExcel,
+  getSettings, downloadEmployeesExcel, downloadEmployeeFullExcel,
   type User, type Branch, type CustomRole, type DocumentType, type AppSettings,
 } from '@/lib/api';
 import Modal from '@/components/Modal';
@@ -192,6 +192,7 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'active' | 'deleted' | 'all'>('active');
   const [exporting, setExporting] = useState(false);
+  const [exportingId, setExportingId] = useState<string | null>(null);
   const [page, setPage]             = useState(1);
   const [total, setTotal]           = useState(0);
   const limit = 10;
@@ -745,6 +746,21 @@ export default function UsersPage() {
                               Mark
                             </button>
                           )}
+                          <button
+                            onClick={async e => {
+                              e.stopPropagation();
+                              if (exportingId) return;
+                              setExportingId(u._id);
+                              try { await downloadEmployeeFullExcel(u._id, u.employee_id || u.name); }
+                              catch { setToast({ message: 'Could not download this employee\'s data. Please try again.', type: 'danger' }); setTimeout(() => setToast(null), 4000); }
+                              finally { setExportingId(null); }
+                            }}
+                            disabled={!!exportingId}
+                            title="Download all data of this employee (profile, attendance, leaves, payroll, incentives, reimbursements, sales)"
+                            className="p-2 bg-slate-50 text-slate-600 rounded-xl hover:bg-slate-700 hover:text-white transition-all disabled:opacity-50"
+                          >
+                            {exportingId === u._id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                          </button>
                           {u.is_deleted ? (
                             <button
                               onClick={e => { e.stopPropagation(); setRestoreTarget(u); }}

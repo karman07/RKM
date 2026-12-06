@@ -3640,3 +3640,15 @@ export const downloadEmployeesExcel = async (status: 'active' | 'deleted' | 'all
   a.click();
   URL.revokeObjectURL(url);
 };
+
+/** Downloads everything on file for ONE employee (profile, attendance, leaves, payroll, incentives, reimbursements, sales…) — one sheet per topic. Admin only. */
+export const downloadEmployeeFullExcel = async (userId: string, label = 'employee'): Promise<void> => {
+  const res = await fetch(`${API_BASE}/payroll/${encodeURIComponent(userId)}/export/excel`, { headers: authHeadersMultipart() });
+  if (!res.ok) throw new Error('Could not download this employee\'s data');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `employee-${label.replace(/[^a-zA-Z0-9_-]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+};
