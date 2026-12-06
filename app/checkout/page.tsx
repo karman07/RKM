@@ -87,9 +87,9 @@ export default function CheckoutPage() {
     if (!customer) return;
     setForm((f) => ({
       ...f,
-      name: customer.name || "",
-      email: customer.email || "",
-      phone: customer.phone || "",
+      name: customer.name || f.name,
+      email: customer.email || f.email,
+      phone: customer.phone || f.phone,
     }));
   }, [customer]);
 
@@ -177,6 +177,8 @@ export default function CheckoutPage() {
 
   // OTP / sign-in is asked here, at the very end of the purchase — not when items are added to the bag.
   function handlePayClick() {
+    const required = ["name", "email", "phone", "address", "city", "pincode"] as const;
+    if (required.some(k => !form[k])) { toast.error("Please fill all required fields."); return; }
     if (!authToken) {
       toast.info("Please verify your mobile number with an OTP to place your order.");
       dispatch(openAuthDialog());
@@ -287,28 +289,31 @@ export default function CheckoutPage() {
                   required
                   placeholder="Full Name *"
                   value={form.name}
-                  readOnly
-                  className="col-span-2 bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
+                  onChange={set("name")}
+                  readOnly={!!customer}
+                  className={`col-span-2 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 ${customer ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
                 />
                 <input
                   required
                   type="email"
                   placeholder="Email *"
                   value={form.email}
-                  readOnly
-                  className="bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
+                  onChange={set("email")}
+                  readOnly={!!customer}
+                  className={`border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 ${customer ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
                 />
                 <input
                   required
                   type="tel"
                   placeholder="Phone *"
                   value={form.phone}
-                  readOnly
-                  className="bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
+                  onChange={set("phone")}
+                  readOnly={!!customer}
+                  className={`border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 ${customer ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
                 />
               </div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Contact details are auto-filled from your profile and cannot be edited here.
+                {customer ? "Contact details are auto-filled from your profile and cannot be edited here." : "Enter your contact details. You will verify your mobile number with an OTP when you pay."}
               </p>
             </section>
 
