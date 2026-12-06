@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { THEME, API_BASE_URL } from "../constants";
 import { FadeIn } from "../../components/FadeIn";
 import { isPublicBranch } from "../../lib/priceRanges";
+import { usePublicSettings } from "../../lib/usePublicSettings";
 
 interface ContactBranch { _id: string; name: string; phone?: string; email?: string; address?: string; city?: string; is_active?: boolean }
 
@@ -21,6 +22,8 @@ export default function ContactPage() {
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [error, setError] = useState("");
   const [branches, setBranches] = useState<ContactBranch[]>([]);
+  const { social_links } = usePublicSettings();
+  const socials = ([["Instagram", social_links.instagram], ["Facebook", social_links.facebook], ["LinkedIn", social_links.linkedin], ["YouTube", social_links.youtube]] as [string, string][]).filter(([, h]) => !!h);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/branches`)
@@ -99,6 +102,16 @@ export default function ContactPage() {
                 </a>
               )}
             </div>
+            {socials.length > 0 && (
+              <div className="text-center">
+                <span className="block uppercase tracking-[0.2em] text-[10px] font-bold opacity-50 mb-2">Follow us</span>
+                <div className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+                  {socials.map(([name, href]) => (
+                    <a key={name} href={href} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline" style={{ color: THEME.colors.primaryDark }}>{name}</a>
+                  ))}
+                </div>
+              </div>
+            )}
             {branches.length > 0 && (
               <div className="grid gap-4">
                 <span className="uppercase tracking-[0.2em] text-[10px] font-bold opacity-50 text-center">Our showrooms</span>

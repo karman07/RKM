@@ -137,10 +137,7 @@ export default function ProductCard({ product, index, badge }: ProductCardProps)
                   e.preventDefault();
                   e.stopPropagation();
                   if (product.in_stock === false) return;
-                  if (!authState.token) {
-                    dispatch(openAuthDialog());
-                    return;
-                  }
+                  // Login/OTP is asked at the end of the purchase (checkout), not when adding to the bag.
                   trackEvent('add_to_cart', { productId: product._id, productName: product.name, price: product.pricing_breakdown?.final_price });
                   dispatch(addToCart(product));
                 }}

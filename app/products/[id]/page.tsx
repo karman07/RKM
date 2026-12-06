@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { THEME, API_BASE_URL, STATIC_BASE_URL } from "../../constants";
 import { optimizedSrc } from "../../../lib/img";
@@ -48,6 +48,8 @@ export default function ProductDetailPage() {
   const dispatch = useAppDispatch();
   const cartItems = useAppSelector((state) => state.cart.items);
   const authState = useAppSelector((state) => state.auth);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
@@ -105,10 +107,7 @@ export default function ProductDetailPage() {
   const handleAddToCart = () => {
     if (product) {
       if (product.in_stock === false) return;
-      if (!authState.token) {
-        dispatch(openAuthDialog());
-        return;
-      }
+      // Login/OTP is asked at the end of the purchase (checkout), not when adding to the bag.
       dispatch(addToCart(product as any));
       trackEvent('add_to_cart', { id: product._id, productName: product.name });
       setAdded(true);
@@ -136,7 +135,12 @@ export default function ProductDetailPage() {
           {/* Left: Gallery (7 cols) */}
           <div className="lg:col-span-7 space-y-6">
             <FadeIn delay={0}>
-              <div className="relative bg-[#FAFAFA] aspect-[4/5] overflow-hidden shadow-sm shadow-[#5C0828]/5 rounded-3xl">
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="View image full screen"
+                className="relative block w-full bg-[#FAFAFA] aspect-[4/5] overflow-hidden shadow-sm shadow-[#5C0828]/5 rounded-3xl cursor-zoom-in"
+              >
                 <img 
                   src={optimizedSrc(imageUrls[selectedImage], 1080)} 
                   fetchPriority="high"
@@ -144,7 +148,36 @@ export default function ProductDetailPage() {
                   alt={product.name}
                   className="w-full h-full object-cover transition-transform duration-[2s] hover:scale-105"
                 />
-              </div>
+                <span className="absolute bottom-3 right-3 bg-white/90 text-[#5C0828] text-[9px] font-black uppercase tracking-[0.2em] px-3 py-1.5 rounded-full shadow">Tap to enlarge</span>
+              </button>
+              {lightboxOpen && (
+                <div
+                  className="fixed inset-0 z-[300] bg-black/95 flex items-center justify-center"
+                  onClick={() => setLightboxOpen(false)}
+                  onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
+                  onTouchEnd={(e) => {
+                    if (touchStartX.current === null || imageUrls.length < 2) return;
+                    const dx = e.changedTouches[0].clientX - touchStartX.current;
+                    touchStartX.current = null;
+                    if (Math.abs(dx) > 50) setSelectedImage((i) => (dx < 0 ? (i + 1) % imageUrls.length : (i - 1 + imageUrls.length) % imageUrls.length));
+                  }}
+                >
+                  <button aria-label="Close" onClick={() => setLightboxOpen(false)} className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 text-white text-2xl leading-none z-10">×</button>
+                  {imageUrls.length > 1 && (
+                    <>
+                      <button aria-label="Previous image" onClick={(e) => { e.stopPropagation(); setSelectedImage((i) => (i - 1 + imageUrls.length) % imageUrls.length); }} className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/15 text-white text-2xl z-10">‹</button>
+                      <button aria-label="Next image" onClick={(e) => { e.stopPropagation(); setSelectedImage((i) => (i + 1) % imageUrls.length); }} className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/15 text-white text-2xl z-10">›</button>
+                      <span className="absolute bottom-5 left-1/2 -translate-x-1/2 text-white/80 text-xs tracking-widest">{selectedImage + 1} / {imageUrls.length}</span>
+                    </>
+                  )}
+                  <img
+                    src={optimizedSrc(imageUrls[selectedImage], 1920)}
+                    alt={product.name}
+                    onClick={(e) => e.stopPropagation()}
+                    className="max-w-full max-h-full object-contain select-none"
+                  />
+                </div>
+              )}
             </FadeIn>
             
             {imageUrls.length > 1 && (

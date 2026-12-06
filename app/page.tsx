@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { THEME, API_BASE_URL } from "./constants";
 import Hero from "../components/Hero";
 import CategorySection from "../components/CategorySection";
+import CategoryStrip from "../components/CategoryStrip";
 import AboutTeaser from "../components/AboutTeaser";
 import FeatureSplit from "../components/FeatureSplit";
 import MapSection from "../components/MapSection";
@@ -42,7 +43,7 @@ export default function LandingPage() {
         setCategories(filteredCats);
 
         const productPromises = filteredCats.map(async (cat) => {
-          const prodRes = await fetch(`${API_BASE_URL}/products?category_id=${cat._id}&limit=3&min_price=50000&max_price=100000`);
+          const prodRes = await fetch(`${API_BASE_URL}/products?category_id=${cat._id}&limit=3&min_price=50000&max_price=100000&online_only=true`);
           const prodData = await prodRes.json();
           return { categoryId: cat._id, products: prodData.data || [] };
         });
@@ -68,6 +69,11 @@ export default function LandingPage() {
       <main>
         {/* Full Bleed Hero */}
         <Hero />
+
+        {/* Small image-style category shortcuts */}
+        <CategoryStrip
+          categories={categories.map((c) => ({ ...c, image_url: (c as any).image_url, fallbackImage: productsByCategory[c._id]?.[0]?.images?.[0] }))}
+        />
 
         {/* Dynamic Product Catalog */}
         <section id="collections" className="py-20 px-6 lg:px-12">

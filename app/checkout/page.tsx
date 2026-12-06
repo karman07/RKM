@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "../../store/store";
 import { clearCart } from "../../store/cartSlice";
+import { openAuthDialog } from "../../store/authSlice";
 import { API_BASE_URL, STATIC_BASE_URL } from "../constants";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -33,6 +34,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
 export default function CheckoutPage() {
   const dispatch = useAppDispatch();
   const customer = useAppSelector((s) => s.auth.customer);
+  const authToken = useAppSelector((s) => s.auth.token);
   const cartItems = useAppSelector((s) => s.cart.items);
   const subtotal = cartItems.reduce((acc, i) => acc + Math.round((i.pricing_breakdown?.final_price || 0) * i.quantity), 0);
 
@@ -172,6 +174,16 @@ export default function CheckoutPage() {
   }
 
   function set(k: keyof typeof form) { return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm(f => ({ ...f, [k]: e.target.value })); }
+
+  // OTP / sign-in is asked here, at the very end of the purchase — not when items are added to the bag.
+  function handlePayClick() {
+    if (!authToken) {
+      toast.info("Please verify your mobile number with an OTP to place your order.");
+      dispatch(openAuthDialog());
+      return;
+    }
+    handlePlaceOrder();
+  }
 
   async function handlePlaceOrder() {
     const required = ["name", "email", "phone", "address", "city", "pincode"] as const;
@@ -376,7 +388,7 @@ export default function CheckoutPage() {
             </div>
             ) : (
             <div className="flex flex-col sm:flex-row gap-4 pt-4">
-              <button onClick={handlePlaceOrder} disabled={placing || outOfRange || loadingDelivery}
+              <button onClick={handlePayClick} disabled={placing || outOfRange || loadingDelivery}
                 className="flex-1 flex items-center justify-center gap-3 bg-[#5C0828] text-white px-10 py-5 rounded-full text-[11px] font-black uppercase tracking-[0.3em] hover:bg-[#B8975A] transition-all duration-500 shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed">
                 {placing ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Processing…</> : <>Pay ₹{total.toLocaleString("en-IN")} →</>}
               </button>

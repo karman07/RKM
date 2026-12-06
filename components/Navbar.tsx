@@ -158,7 +158,7 @@ export default function Navbar({ bannerActive }: { bannerActive: boolean }) {
   // Fetch products once when the overlay opens
   useEffect(() => {
     if (searchOpen && !productsLoaded) {
-      fetch(`${API_BASE_URL}/products?limit=200`)
+      fetch(`${API_BASE_URL}/products?limit=200&online_only=true`)
         .then((r) => r.json())
         .then((data) => {
           const items: SearchProduct[] = Array.isArray(data)
@@ -218,7 +218,8 @@ export default function Navbar({ bannerActive }: { bannerActive: boolean }) {
     setProfileOpen(false);
   }, [pathname]);
 
-  const solid = isScrolled || !isHomePage;
+  // Light theme: the homepage banner is bright, so the navbar is always the solid white bar.
+  const solid = true;
   const bg = solid ? "rgba(255,255,255,0.98)" : "transparent";
   const textCol = solid ? "#1A1A1A" : "#FFFFFF";
   const borderCol = solid ? "rgba(184,151,90,0.18)" : "transparent";

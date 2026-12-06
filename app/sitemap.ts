@@ -30,7 +30,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Fetch products for dynamic indexing (limit for sitemap performance)
   let productRoutes: any[] = [];
   try {
-    const res = await fetch(`${API_BASE_URL}/products?limit=100`);
+    const res = await fetch(`${API_BASE_URL}/products?limit=100&online_only=true`);
     const prods = await res.json();
     productRoutes = (prods.data || []).map((prod: any) => ({
       url: `${baseUrl}/products/${prod._id}`,

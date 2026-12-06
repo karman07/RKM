@@ -18,3 +18,8 @@ export const THEME = {
     borderMaroon: "#C07090", // Muted maroon border
   }
 };
+
+// Default only — the live links are managed in Admin → Settings → Website Banners & Social Links.
+export const SOCIAL_LINKS = {
+  instagram: "https://www.instagram.com/rkm_royal_jewels",
+};

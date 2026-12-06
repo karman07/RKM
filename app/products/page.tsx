@@ -236,6 +236,7 @@ function ProductsContent() {
           }
         );
 
+        qs.set("online_only", "true");
         const res = await fetch(`${API_BASE_URL}/products?${qs.toString()}`);
         const json = await res.json();
 
