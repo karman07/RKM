@@ -149,6 +149,24 @@ export class Settings {
   @Prop({ type: String, default: '' })
   company_gstin: string;
 
+  // ── Public website content (managed from the admin panel) ─────────────────
+
+  /** Social page links shown on the website footer and Contact Us page. Empty value = hidden. */
+  @Prop({
+    type: Object,
+    default: {
+      instagram: 'https://www.instagram.com/rkm_royal_jewels',
+      facebook: '',
+      linkedin: '',
+      youtube: '',
+    },
+  })
+  social_links: Record<string, string>;
+
+  /** Homepage banner slides: [{ type: 'image' | 'video', url, link, alt, active }] */
+  @Prop({ type: Array, default: [] })
+  homepage_banners: Array<{ type: string; url: string; link?: string; alt?: string; active?: boolean }>;
+
   /** URL of the company logo stored in uploads */
   @Prop({ type: String, default: '' })
   company_logo_url: string;

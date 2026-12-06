@@ -1,3 +1,4 @@
+import { unlinkSync } from 'fs';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -42,6 +43,43 @@ export class UploadsService {
       images: updatedImages,
       added: newUrls.length,
     };
+  }
+
+  /**
+   * Bulk image upload for many products at once. Each file is matched to a product by its file NAME:
+   *   GLD-RNG-064.jpg      → first image of SKU GLD-RNG-064
+   *   GLD-RNG-064_2.jpg    → second image (order = number after the underscore)
+   * Files whose SKU is not found are reported back and their stored copy is removed.
+   */
+  async bulkProductImages(files: Express.Multer.File[]) {
+    const groups = new Map<string, { file: Express.Multer.File; order: number }[]>();
+    for (const f of files) {
+      const base = f.originalname.replace(/\.[^.]+$/, '').trim();
+      const m = base.match(/^(.+?)[_\s]+(\d{1,2})$/);
+      const sku = (m ? m[1] : base).trim().toUpperCase();
+      const order = m ? Number(m[2]) : 1;
+      if (!groups.has(sku)) groups.set(sku, []);
+      groups.get(sku)!.push({ file: f, order });
+    }
+
+    const matched: { sku: string; added: number }[] = [];
+    const unmatched: string[] = [];
+    for (const [sku, entries] of groups) {
+      const esc = sku.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const product = await this.productModel.findOne({ sku: new RegExp(`^${esc}$`, 'i'), deleted_at: null });
+      if (!product) {
+        for (const e of entries) {
+          unmatched.push(e.file.originalname);
+          try { unlinkSync(e.file.path); } catch { /* already gone */ }
+        }
+        continue;
+      }
+      entries.sort((a, b) => a.order - b.order || a.file.originalname.localeCompare(b.file.originalname));
+      product.images = [...(product.images ?? []), ...entries.map(e => `/static/products/${e.file.filename}`)];
+      await product.save();
+      matched.push({ sku: product.sku, added: entries.length });
+    }
+    return { matched, unmatched, total_files: files.length };
   }
 
   async removeProductImage(

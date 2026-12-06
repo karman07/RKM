@@ -1033,14 +1033,16 @@ export class InventoryService {
 
       if (search) {
         // If there's a search term, match EITHER inventory specific fields OR matching products
+        // Search text is matched literally (escaped) — HUID/hallmark, tag/barcode, item code, invoice, name.
+        const lit = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         filter.$or = [
-          { barcode: { $regex: search, $options: 'i' } },
-          { unique_item_code: { $regex: search, $options: 'i' } },
-          { hallmark: { $regex: search, $options: 'i' } },
-          { sale_reference: { $regex: search, $options: 'i' } },
-          { invoice_number: { $regex: search, $options: 'i' } },
-          { prebooking_customer_name: { $regex: search, $options: 'i' } },
-          { prebooking_customer_phone: { $regex: search, $options: 'i' } },
+          { barcode: { $regex: lit, $options: 'i' } },
+          { unique_item_code: { $regex: lit, $options: 'i' } },
+          { hallmark: { $regex: lit, $options: 'i' } },
+          { sale_reference: { $regex: lit, $options: 'i' } },
+          { invoice_number: { $regex: lit, $options: 'i' } },
+          { prebooking_customer_name: { $regex: lit, $options: 'i' } },
+          { prebooking_customer_phone: { $regex: lit, $options: 'i' } },
           { product_id: { $in: matchingProductIds } },
         ];
       } else {
@@ -3683,7 +3685,7 @@ export class InventoryService {
   }
 
   private normalisePaymentSplits(splits: Array<{ mode: string; amount: number; reference?: string }>) {
-    const KNOWN = ['cash', 'card', 'upi', 'bank_transfer', 'cheque', 'emi', 'gold_exchange', 'other', 'investment_balance', 'advance_balance'];
+    const KNOWN = ['cash', 'card', 'upi', 'bank_transfer', 'cheque', 'emi', 'gold_exchange', 'previous_bill_adjustment', 'other', 'investment_balance', 'advance_balance'];
     const out = splits.map(s => ({
       mode: (s.mode ?? 'cash').trim().toLowerCase(),
       amount: Math.round(Number(s.amount) || 0),

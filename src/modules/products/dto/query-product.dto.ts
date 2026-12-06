@@ -18,6 +18,11 @@ export class QueryProductDto {
   @IsString()
   status?: string;
 
+  /** 'true' = storefront request: hide products switched off for online display. */
+  @IsOptional()
+  @IsString()
+  online_only?: string;
+
   @IsOptional()
   @IsString()
   gender?: string;

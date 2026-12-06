@@ -36,6 +36,26 @@ export class SettingsService {
       }
       dto.location_enforcement_roles = clean;
     }
+    if (dto.social_links) {
+      const clean: Record<string, string> = {};
+      for (const k of ['instagram', 'facebook', 'linkedin', 'youtube']) {
+        const v = String(dto.social_links[k] ?? '').trim();
+        clean[k] = /^https?:\/\//i.test(v) ? v : '';
+      }
+      dto.social_links = clean;
+    }
+    if (dto.homepage_banners) {
+      dto.homepage_banners = dto.homepage_banners
+        .filter((b) => b && typeof b.url === 'string' && b.url.trim())
+        .slice(0, 10)
+        .map((b) => ({
+          type: b.type === 'video' ? 'video' : 'image',
+          url: b.url.trim(),
+          link: typeof b.link === 'string' ? b.link.trim() : '',
+          alt: typeof b.alt === 'string' ? b.alt.trim().slice(0, 150) : '',
+          active: b.active !== false,
+        }));
+    }
     const doc = await this.model.findOneAndUpdate(
       { singleton_key: SINGLETON_KEY },
       { $set: dto },

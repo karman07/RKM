@@ -8,6 +8,7 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
+import * as ExcelJS from 'exceljs';
 import { v4 as uuidv4 } from 'uuid';
 import { User, UserDocument, UserRole } from './schemas/user.schema';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -89,6 +90,69 @@ export class UsersService implements OnModuleInit {
     if (status === 'deleted') return { is_deleted: true };
     if (status === 'all') return {};
     return { is_deleted: { $ne: true } };
+  }
+
+  /**
+   * Every employee detail on file as one Excel workbook (admin export). Read-only: a single lean query,
+   * the password hash is never included. `status`: 'all' | 'deleted' | (default) current staff.
+   */
+  async exportEmployeesExcel(status?: string): Promise<Buffer> {
+    const users: any[] = await this.userModel
+      .find(this.deletionFilter(status))
+      .select('-password')
+      .populate('branch', 'name')
+      .populate('custom_role', 'name')
+      .sort({ name: 1 })
+      .lean()
+      .exec();
+    const fieldDefs: any[] = await this.customFieldsService.findAll(CustomFieldEntity.EMPLOYEE).catch(() => []);
+
+    const date = (v: any) => (v ? new Date(v) : null);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Employees');
+    const columns: { header: string; width: number; get: (u: any) => any; fmt?: string }[] = [
+      { header: 'Employee ID', width: 14, get: u => u.employee_id },
+      { header: 'Name', width: 24, get: u => u.name },
+      { header: 'Role', width: 14, get: u => (u.role === 'custom' ? (u.custom_role?.name ?? 'custom') : u.role) },
+      { header: 'Job Title', width: 20, get: u => u.job_title },
+      { header: 'Branch', width: 18, get: u => u.branch?.name },
+      { header: 'Reporting Manager', width: 22, get: u => u.reporting_manager_name },
+      { header: 'Status', width: 12, get: u => (u.is_deleted ? 'Removed' : u.isActive === false ? 'Inactive' : 'Active') },
+      { header: 'Date of Joining', width: 16, get: u => date(u.joining_date), fmt: 'dd-mmm-yyyy' },
+      { header: 'Last Working Day', width: 16, get: u => date(u.last_working_day), fmt: 'dd-mmm-yyyy' },
+      { header: 'Exit Reason', width: 24, get: u => u.exit_reason },
+      { header: 'Login Email', width: 30, get: u => u.email },
+      { header: 'Personal Email', width: 30, get: u => u.personal_email },
+      { header: 'Professional Email', width: 30, get: u => u.professional_email },
+      { header: 'Mobile Number', width: 16, get: u => u.mobile_number },
+      { header: 'Family Contact Number', width: 20, get: u => u.family_contact_number },
+      { header: 'PAN Card', width: 14, get: u => u.pan_card },
+      { header: 'Aadhar Card', width: 16, get: u => u.aadhar_card },
+      { header: 'Bank Name', width: 20, get: u => u.bank_name },
+      { header: 'Account Number', width: 20, get: u => u.account_number },
+      { header: 'IFSC Code', width: 14, get: u => u.ifsc_code },
+      { header: 'Salary Type', width: 12, get: u => u.salary_type },
+      { header: 'Base Salary', width: 14, get: u => u.base_salary, fmt: '#,##0' },
+      { header: 'Basic', width: 12, get: u => u.salary_basic, fmt: '#,##0' },
+      { header: 'HRA', width: 12, get: u => u.salary_hra, fmt: '#,##0' },
+      { header: 'Transport', width: 12, get: u => u.salary_transport, fmt: '#,##0' },
+      { header: 'Special', width: 12, get: u => u.salary_special, fmt: '#,##0' },
+      { header: 'Last Active', width: 18, get: u => date(u.last_active_at), fmt: 'dd-mmm-yyyy hh:mm' },
+      { header: 'Times Left / Rejoined', width: 22, get: u => (u.employment_history ?? []).map((h: any) => `${h.action} ${h.left_on ? new Date(h.left_on).toISOString().slice(0, 10) : ''}${h.rejoined_on ? ` (back ${new Date(h.rejoined_on).toISOString().slice(0, 10)})` : ''}`).join('; ') },
+      { header: 'Record Created', width: 16, get: u => date(u.createdAt), fmt: 'dd-mmm-yyyy' },
+      ...fieldDefs.map(f => ({ header: String(f.label), width: 20, get: (u: any) => { const v = u.custom_field_values?.[f.key]; return v !== null && typeof v === 'object' ? JSON.stringify(v) : v; } })),
+    ];
+    ws.columns = columns.map(c => ({ header: c.header, width: c.width }));
+    users.forEach(u => {
+      const row = ws.addRow(columns.map(c => { const v = c.get(u); return v === undefined || v === null || v === '' ? null : v; }));
+      columns.forEach((c, i) => { if (c.fmt) row.getCell(i + 1).numFmt = c.fmt; });
+    });
+    const head = ws.getRow(1);
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF7A1C2A' } };
+    ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 1 }];
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
+    return Buffer.from(await wb.xlsx.writeBuffer());
   }
 
   async findAll(page: number = 1, limit: number = 20, status?: string): Promise<{ data: UserDocument[]; meta: any }> {

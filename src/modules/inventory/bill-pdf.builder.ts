@@ -51,6 +51,8 @@ function friendlyPaymentMode(mode?: string | null): string {
   if (!mode) return 'CASH';
   if (mode === 'investment_balance') return 'INVESTMENT PLAN';
   if (mode === 'advance_balance') return 'ADVANCE PAYMENT';
+  if (mode === 'gold_exchange') return 'OLD GOLD EXCHANGE';
+  if (mode === 'previous_bill_adjustment') return 'PREVIOUS BILL ADJUSTMENT';
   return mode.toUpperCase().replace(/_/g, ' ');
 }
 
@@ -114,6 +116,7 @@ export function buildBillPrintHtml(items: any[], date: string, customerRecordId:
     return {
       item, product, pb,
       metalPrice, makingCharge,
+      billableWeight: Number(pb?.billable_metal_weight) || Number(product?.net_weight) || 0,
       subtotal, discountAmt, productDiscount, taxable, grossPrice, rowTotal,
       taxBreakdown,
       // Admin discount applies to the item's list price; the manager's % applies on what's left.
@@ -267,6 +270,63 @@ export function buildBillPrintHtml(items: any[], date: string, customerRecordId:
       </tr>`;
   })();
 
+  // Rate & making-charge breakup so the customer can see the discount they were given.
+  const rateRows = itemRows.map(r => {
+    const rate = r.billableWeight > 0 ? r.metalPrice / r.billableWeight : 0;
+    const itemMakingWaiver = rs(r.item.making_charges_discount) + rs(r.item.advance_making_charges_discount);
+    const makingDiscount = Math.min(
+      r.makingCharge,
+      itemMakingWaiver + (r.subtotal > 0 ? (r.discountAmt * r.makingCharge) / r.subtotal : 0),
+    );
+    return { name: r.product?.name ?? r.item.name ?? '-', rate, fixedMaking: r.makingCharge, makingDiscount, discountedMaking: Math.max(0, r.makingCharge - makingDiscount) };
+  });
+  const rateBreakupHtml = rateRows.some(r => r.fixedMaking > 0 || r.rate > 0) ? `
+  <div style="border-top:1.5px solid #000;padding:8px 16px;font-size:9px;">
+    <div style="font-weight:700;text-transform:uppercase;letter-spacing:1.5px;font-size:8px;color:#333;margin-bottom:6px;">Gold Rate &amp; Making Charges</div>
+    <table style="width:100%;border-collapse:collapse;">
+      <thead><tr style="border-bottom:1px solid #ddd;color:#666;">
+        <th style="text-align:left;padding:3px 0;font-weight:600;">Item</th>
+        <th style="text-align:right;padding:3px 0;font-weight:600;">Current Rate (Rs./g)</th>
+        <th style="text-align:right;padding:3px 0;font-weight:600;">Fixed Making (Rs.)</th>
+        <th style="text-align:right;padding:3px 0;font-weight:600;">Making Discount (Rs.)</th>
+        <th style="text-align:right;padding:3px 0;font-weight:600;">Discounted Making (Rs.)</th>
+      </tr></thead>
+      <tbody>${rateRows.map(r => `
+        <tr style="border-bottom:1px dotted #eee;">
+          <td style="padding:4px 0;">${esc(r.name)}</td>
+          <td style="padding:4px 0;text-align:right;">${r.rate > 0 ? fmt(r.rate) : '-'}</td>
+          <td style="padding:4px 0;text-align:right;">${fmt(r.fixedMaking)}</td>
+          <td style="padding:4px 0;text-align:right;color:#7A1C2A;">${r.makingDiscount > 0 ? '- ' + fmt(r.makingDiscount) : '-'}</td>
+          <td style="padding:4px 0;text-align:right;font-weight:700;">${fmt(r.discountedMaking)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>` : '';
+
+  // Old gold given in exchange and any earlier-bill credit used, with the details recorded at billing time.
+  const adjustmentSplits = sharedPaymentSplits.filter(sp => ['gold_exchange', 'previous_bill_adjustment'].includes(sp.mode) && rs(sp.amount) > 0);
+  const adjustmentHtml = adjustmentSplits.length > 0 ? `
+  <div style="border-top:1.5px solid #000;padding:8px 16px;font-size:9px;">
+    <div style="font-weight:700;text-transform:uppercase;letter-spacing:1.5px;font-size:8px;color:#333;margin-bottom:6px;">Old Gold &amp; Previous Bill Adjustment</div>
+    <table style="width:100%;border-collapse:collapse;">
+      <thead><tr style="border-bottom:1px solid #ddd;color:#666;">
+        <th style="text-align:left;padding:3px 0;font-weight:600;">Adjustment</th>
+        <th style="text-align:left;padding:3px 0;font-weight:600;">Details</th>
+        <th style="text-align:right;padding:3px 0;font-weight:600;">Amount Adjusted (Rs.)</th>
+      </tr></thead>
+      <tbody>${adjustmentSplits.map(sp => `
+        <tr style="border-bottom:1px dotted #eee;">
+          <td style="padding:4px 0;font-weight:700;">${sp.mode === 'gold_exchange' ? 'Old Gold' : 'Previous Bill'}</td>
+          <td style="padding:4px 0;color:#555;">${esc(sp.reference || '-')}</td>
+          <td style="padding:4px 0;text-align:right;font-weight:700;">- Rs.${fmt(sp.amount ?? 0)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    <div style="margin-top:6px;display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;padding-top:5px;">
+      <span>Final Payable After Adjustments</span><span>Rs.${fmt(totalPayable)}</span>
+    </div>
+  </div>` : '';
+
   const taxBreakupHtml = allTaxNames.map(name => {
     const pct = itemRows[0]?.taxBreakdown.find(t => t.name === name)?.percentage ?? 0;
     return `<span>${name} @ ${fmtDec(pct, 2)}% = Rs.${fmt(taxTotals[name] ?? 0)}</span>`;
@@ -372,6 +432,9 @@ export function buildBillPrintHtml(items: any[], date: string, customerRecordId:
       </tfoot>
     </table>
   </div>
+
+  ${rateBreakupHtml}
+  ${adjustmentHtml}
 
   <div style="border-top:1.5px solid #000;display:grid;grid-template-columns:1fr 1fr;font-size:9.5px;">
     <div style="padding:10px 16px;border-right:1px solid #ccc;">

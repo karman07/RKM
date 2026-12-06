@@ -14,6 +14,10 @@ import { QueryProductDto } from './dto/query-product.dto';
 import { PricingService, PricingInput, StoneInput } from './pricing.service';
 import { SettingsService } from '../settings/settings.service';
 import { BarcodeService } from '../uploads/barcode.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import * as ExcelJS from 'exceljs';
+import { Readable } from 'stream';
 
 /** Known metal → SKU-prefix abbreviations; anything else falls back to its first letters. */
 const METAL_SKU_ABBREVIATIONS: Record<string, string> = {
@@ -89,6 +93,125 @@ export class ProductsService {
     return product.save();
   }
 
+  // ── Bulk import (Excel / CSV) ──────────────────────────────────────────────
+
+  /** Columns of the bulk-import sheet: [header, example value, note]. Only the starred ones are mandatory. */
+  private static readonly IMPORT_COLUMNS: Array<[string, string | number, string]> = [
+    ['name', 'Gold Ring Floral', 'Required'],
+    ['category', 'Rings', 'Category name or slug (must already exist)'],
+    ['metal_type', 'gold', 'Required: gold / silver / platinum'],
+    ['purity', '22K', 'Required, e.g. 22K, 18K, 925'],
+    ['gross_weight', 5.2, 'grams'],
+    ['net_weight', 5, 'grams'],
+    ['stone_weight', 0, 'grams'],
+    ['wastage_percentage', 0, '%'],
+    ['making_charge_type', 'per_gram', 'per_gram / fixed / percentage'],
+    ['making_charge_rate', 450, 'for per_gram'],
+    ['making_charge_percentage', 0, 'for percentage'],
+    ['fixed_making_charge', 0, 'for fixed'],
+    ['gender', 'women', 'optional'],
+    ['occasion', 'wedding', 'optional'],
+    ['description', 'Handcrafted floral ring', 'optional'],
+    ['sku', '', 'Leave empty to auto-generate'],
+    ['show_online', 'yes', 'yes / no (default yes)'],
+  ];
+
+  async buildImportTemplate(): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Products');
+    ws.addRow(ProductsService.IMPORT_COLUMNS.map(c => c[0]));
+    ws.addRow(ProductsService.IMPORT_COLUMNS.map(c => c[1]));
+    ws.getRow(1).font = { bold: true };
+    ws.columns.forEach(c => { c.width = 22; });
+    const help = wb.addWorksheet('Help');
+    help.addRow(['Column', 'Note']);
+    ProductsService.IMPORT_COLUMNS.forEach(c => help.addRow([c[0], c[2]]));
+    help.addRow([]);
+    help.addRow(['Row 2 on the Products sheet is an example — replace or delete it. Upload photos afterwards with "Bulk upload images", naming each file after its SKU.']);
+    help.getColumn(1).width = 28; help.getColumn(2).width = 60;
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+
+  async bulkImport(file: { buffer: Buffer; originalname: string }, userId: string) {
+    const wb = new ExcelJS.Workbook();
+    if (/\.csv$/i.test(file.originalname)) await wb.csv.read(Readable.from(file.buffer));
+    else await wb.xlsx.load(file.buffer as any);
+    const ws = wb.worksheets[0];
+    if (!ws) throw new BadRequestException('The file has no sheet');
+
+    const cellText = (v: any): string => {
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'object') return String(v.text ?? v.result ?? (v.richText ? v.richText.map((r: any) => r.text).join('') : '')).trim();
+      return String(v).trim();
+    };
+    const headers: string[] = [];
+    ws.getRow(1).eachCell({ includeEmpty: true }, (cell, col) => { headers[col] = cellText(cell.value).toLowerCase().replace(/\s+/g, '_'); });
+    if (!headers.includes('name') || !headers.includes('metal_type') || !headers.includes('purity')) {
+      throw new BadRequestException('The first row must contain the column headers (name, metal_type, purity …). Download the template to start.');
+    }
+    if (ws.rowCount > 501) throw new BadRequestException('Please import at most 500 products at a time.');
+
+    const NUMERIC = new Set(['gross_weight', 'net_weight', 'stone_weight', 'wastage_percentage', 'making_charge_rate', 'making_charge_percentage', 'fixed_making_charge']);
+    const results = { created: 0, failed: 0, errors: [] as { row: number; name: string; error: string }[], skus: [] as string[] };
+
+    const categories = await this.categoryModel.find({ deleted_at: null }).select('name slug').lean();
+    const catId = (txt: string) => {
+      const t = txt.toLowerCase();
+      return categories.find((c: any) => String(c.slug).toLowerCase() === t || String(c.name).toLowerCase() === t)?._id?.toString();
+    };
+
+    for (let r = 2; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      const raw: Record<string, string> = {};
+      headers.forEach((h, col) => { if (h) raw[h] = cellText(row.getCell(col).value); });
+      if (!Object.values(raw).some(Boolean)) continue; // blank line
+      try {
+        const dto: Record<string, any> = {};
+        for (const [k, v] of Object.entries(raw)) {
+          if (v === '' || k === 'category') continue;
+          if (NUMERIC.has(k)) {
+            const n = Number(v);
+            if (!Number.isFinite(n) || n < 0) throw new Error(`'${k}' must be a number (got "${v}")`);
+            dto[k] = n;
+          } else if (k === 'show_online') {
+            dto.show_online = !/^(no|n|false|0|hide|hidden)$/i.test(v);
+          } else if (k === 'metal_type') {
+            dto[k] = v.toLowerCase();
+          } else {
+            dto[k] = v;
+          }
+        }
+        if (raw.category) {
+          const id = catId(raw.category);
+          if (!id) throw new Error(`Category "${raw.category}" does not exist`);
+          dto.category_id = id;
+        }
+        const inst = plainToInstance(CreateProductDto, dto);
+        const problems = await validate(inst, { whitelist: true, forbidUnknownValues: false });
+        if (problems.length) throw new Error(problems.map(p => Object.values(p.constraints ?? {}).join(', ')).join('; '));
+        const saved = await this.create(inst, userId);
+        results.created++;
+        results.skus.push(saved.sku);
+      } catch (e: any) {
+        results.failed++;
+        results.errors.push({ row: r, name: raw.name ?? '', error: e?.message ?? 'Could not import this row' });
+      }
+    }
+    return results;
+  }
+
+  /**
+   * One search word → the fields it may match.
+   * Names/metal match from the START of a word, so "ring" finds "Gold Ring" / "Rings" but NOT "Earring";
+   * SKU matches from the start of any hyphen-separated part ("064", "RNG-06" work); barcode stays a substring match.
+   */
+  private static termMatchers(term: string): Record<string, RegExp>[] {
+    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const wordStart = new RegExp(`(^|[^a-z0-9])${esc}`, 'i');
+    const anywhere = new RegExp(esc, 'i');
+    return [{ name: wordStart }, { metal_type: wordStart }, { sku: wordStart }, { barcode: anywhere }];
+  }
+
   async findAll(query: QueryProductDto) {
     const { search, category_id, metal_type, status, gender, occasion, stone_type, purity, metal_color, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
@@ -100,10 +223,7 @@ export class ProductsService {
     // matching every gold item).
     const terms = (search ?? '').trim().split(/\s+/).filter(Boolean);
     if (terms.length) {
-      filter.$and = terms.map(term => {
-        const rx = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-        return { $or: [{ name: rx }, { sku: rx }, { barcode: rx }] };
-      });
+      filter.$and = terms.map(term => ({ $or: ProductsService.termMatchers(term) }));
     }
 
     if (category_id) {
@@ -116,6 +236,10 @@ export class ProductsService {
 
     if (status) {
       filter.status = status;
+    }
+
+    if (query.online_only === 'true') {
+      filter.show_online = { $ne: false };
     }
 
     if (gender) {
@@ -220,11 +344,9 @@ export class ProductsService {
 
   async findIdsByFilters(filters: { search?: string, category_id?: string, metal_type?: string, purity?: string }): Promise<Types.ObjectId[]> {
     const query: Record<string, unknown> = { deleted_at: null };
-    if (filters.search) {
-      query.$or = [
-        { name: { $regex: filters.search, $options: 'i' } },
-        { sku: { $regex: filters.search, $options: 'i' } },
-      ];
+    const terms = (filters.search ?? '').trim().split(/\s+/).filter(Boolean);
+    if (terms.length) {
+      query.$and = terms.map(term => ({ $or: ProductsService.termMatchers(term) }));
     }
     if (filters.category_id) query.category_id = new Types.ObjectId(filters.category_id);
     if (filters.metal_type) query.metal_type = filters.metal_type;

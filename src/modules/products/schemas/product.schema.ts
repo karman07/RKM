@@ -55,6 +55,10 @@ export class Product {
   @Prop({ type: Boolean, default: true })
   in_stock: boolean;
 
+  /** Shown on the website and apps. Turn off to hide a product online without deleting it. */
+  @Prop({ type: Boolean, default: true })
+  show_online: boolean;
+
   // Identification
   @Prop({ unique: true, sparse: true, trim: true })
   barcode: string;

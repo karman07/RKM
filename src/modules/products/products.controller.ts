@@ -11,7 +11,14 @@ import {
   Request,
   HttpCode,
   HttpStatus,
+  UploadedFile,
+  UseInterceptors,
+  BadRequestException,
+  Res,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import type { Response } from 'express';
 import { ModuleRef } from '@nestjs/core';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -37,6 +44,31 @@ export class ProductsController {
     const product = await this.productsService.create(dto, req.user._id ?? req.user.sub);
     this.triggerAiSync((product as any)._id?.toString()).catch(() => {});
     return product;
+  }
+
+  /** Blank Excel sheet for the bulk product import. */
+  @Get('import-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  async importTemplate(@Res() res: Response) {
+    const buffer = await this.productsService.buildImportTemplate();
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': 'attachment; filename="product-import-template.xlsx"',
+    });
+    res.send(buffer);
+  }
+
+  /** Create many products at once from an Excel (.xlsx) or CSV file. Returns per-row errors. */
+  @Post('bulk-import')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }))
+  async bulkImport(@UploadedFile() file: Express.Multer.File, @Request() req: any) {
+    if (!file) throw new BadRequestException('No file uploaded');
+    if (!/\.(xlsx|csv)$/i.test(file.originalname)) throw new BadRequestException('Upload an .xlsx or .csv file');
+    return this.productsService.bulkImport(file, req.user._id ?? req.user.sub);
   }
 
   @Get()

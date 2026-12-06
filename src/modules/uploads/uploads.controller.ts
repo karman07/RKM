@@ -17,7 +17,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import { UserRole } from '../../users/schemas/user.schema.js';
-import { multerConfig, multerDocConfig } from './multer.config.js';
+import { multerConfig, multerDocConfig, multerBannerConfig } from './multer.config.js';
 import { UploadsService } from './uploads.service.js';
 
 const MAX_PRODUCT_IMAGES = 10;
@@ -42,6 +42,19 @@ export class UploadsController {
   ) {
     if (!files || files.length === 0) throw new BadRequestException('No files uploaded');
     return this.uploadsService.appendProductImages(productId, files);
+  }
+
+  /**
+   * Bulk upload: many images for many products in one go, matched by file name (SKU.jpg, SKU_2.jpg …).
+   * Declared before the ':productId' route so "bulk" is never read as an id.
+   */
+  @Post('products-bulk/images')
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FilesInterceptor('files', 300, multerConfig('products')))
+  async bulkProductImages(@UploadedFiles() files: Express.Multer.File[]) {
+    if (!files || files.length === 0) throw new BadRequestException('No files uploaded');
+    return this.uploadsService.bulkProductImages(files);
   }
 
   /**
@@ -92,6 +105,16 @@ export class UploadsController {
   uploadBlogImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file uploaded');
     return this.uploadsService.buildFileResponse('blogs', file);
+  }
+
+  /** Upload a homepage banner image or short video (mp4/webm). */
+  @Post('banners')
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file', multerBannerConfig('banners')))
+  uploadBanner(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('No file uploaded');
+    return this.uploadsService.buildFileResponse('banners', file);
   }
 
   /**

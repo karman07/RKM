@@ -20,6 +20,13 @@ export class SettingsController {
     const settings = await this.settingsService.get();
     return {
       dev_banner_enabled: settings.dev_banner_enabled,
+      social_links: {
+        instagram: settings.social_links?.instagram ?? '',
+        facebook: settings.social_links?.facebook ?? '',
+        linkedin: settings.social_links?.linkedin ?? '',
+        youtube: settings.social_links?.youtube ?? '',
+      },
+      homepage_banners: (settings.homepage_banners ?? []).filter((b) => b?.url && b.active !== false),
       location_enforcement_enabled: settings.location_enforcement_enabled !== false,
       // effective on/off per login role (a role not set individually follows the master value)
       location_enforcement_roles: Object.fromEntries(

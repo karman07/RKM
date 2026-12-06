@@ -39,7 +39,7 @@ export const CHART_OF_ACCOUNTS: Record<string, { name: string; type: AccountType
 
 const PAYMENT_ACCOUNT: Record<string, string> = {
   cash: '1001', card: '1002', upi: '1002', bank_transfer: '1002', cheque: '1002',
-  emi: '1003', gold_exchange: '1004', other: '1100',
+  emi: '1003', gold_exchange: '1004', previous_bill_adjustment: '1100', other: '1100',
   advance_balance: '2101', investment_balance: '2102',
 };
 

@@ -11,7 +11,9 @@ import {
   UseGuards,
   Request,
   ForbiddenException,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { UsersService } from './users.service';
 import { DocumentsService } from './documents.service';
 import type { DocumentType } from './documents.service';
@@ -39,6 +41,18 @@ export class UsersController {
   }
 
   // ─── Admin: Get all users ───────────────────────────────────────────────────
+  /** Excel download of every employee detail on file (admin only). Must stay above ':id'. */
+  @Get('export/excel')
+  @Roles(UserRole.ADMIN)
+  async exportExcel(@Query('status') status: string | undefined, @Res() res: Response) {
+    const buffer = await this.usersService.exportEmployeesExcel(status);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="employees-${new Date().toISOString().slice(0, 10)}.xlsx"`,
+    });
+    res.send(buffer);
+  }
+
   @Get()
   @Roles(UserRole.ADMIN)
   findAll(@Query('page') page?: number, @Query('limit') limit?: number, @Query('status') status?: string) {

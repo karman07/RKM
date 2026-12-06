@@ -67,3 +67,18 @@ export function multerDocConfig(folder: string) {
     limits: { fileSize: DOC_MAX_SIZE },
   };
 }
+
+const BANNER_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm'];
+
+/** Multer config for homepage banners — images AND short videos (mp4/webm), 50 MB limit */
+export function multerBannerConfig(folder: string) {
+  const base = multerConfig(folder);
+  return {
+    ...base,
+    fileFilter: (_req: Request, file: Express.Multer.File, cb: (err: Error | null, accept: boolean) => void) => {
+      const ext = extname(file.originalname).toLowerCase();
+      if (BANNER_EXTENSIONS.includes(ext)) cb(null, true);
+      else cb(new BadRequestException(`File type '${ext}' not allowed. Allowed: ${BANNER_EXTENSIONS.join(', ')}`), false);
+    },
+  };
+}

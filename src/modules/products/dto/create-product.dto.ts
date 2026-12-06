@@ -103,6 +103,10 @@ export class CreateProductDto {
   in_stock?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  show_online?: boolean;
+
+  @IsOptional()
   @IsString()
   @MaxLength(100)
   barcode?: string;

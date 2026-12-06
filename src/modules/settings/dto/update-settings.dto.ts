@@ -258,4 +258,14 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsObject()
   label_template?: Record<string, any> | null;
+
+  /** Social page links: { instagram, facebook, linkedin, youtube } */
+  @IsOptional()
+  @IsObject()
+  social_links?: Record<string, string>;
+
+  /** Homepage banner slides: [{ type: 'image' | 'video', url, link, alt, active }] */
+  @IsOptional()
+  @IsArray()
+  homepage_banners?: Array<{ type: string; url: string; link?: string; alt?: string; active?: boolean }>;
 }

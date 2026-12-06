@@ -86,6 +86,7 @@ export class ReportsController {
     res.send(buffer);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('sales')
   getSales(
     @Query('from') from?: string,
@@ -95,6 +96,7 @@ export class ReportsController {
     return this.reports.getSales(from, to, groupBy ?? 'item');
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('sales/pdf')
   async getSalesPdf(
     @Query('from') from: string,
@@ -122,6 +124,7 @@ export class ReportsController {
     res.send(buffer);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('sales/excel')
   async getSalesExcel(
     @Query('from') from: string,
@@ -278,11 +281,13 @@ export class ReportsController {
     res.send(buffer);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('sales-register')
   getSalesRegister(@Query('from') from?: string, @Query('to') to?: string) {
     return this.reports.getSalesRegister(from, to, 500);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('sales-register/pdf')
   async getSalesRegisterPdf(@Query('from') from: string, @Query('to') to: string, @Res() res: Response) {
     const data = await this.reports.getSalesRegister(from, to);
@@ -310,6 +315,7 @@ export class ReportsController {
     res.send(buffer);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('sales-register/excel')
   async getSalesRegisterExcel(@Query('from') from: string, @Query('to') to: string, @Res() res: Response) {
     const data = await this.reports.getSalesRegister(from, to);
@@ -340,6 +346,7 @@ export class ReportsController {
     res.send(buffer);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('refunds')
   getRefunds(@Query('from') from?: string, @Query('to') to?: string) {
     return this.reports.getRefunds(from, to);
@@ -395,11 +402,13 @@ export class ReportsController {
     res.send(buffer);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('old-gold')
   getOldGold(@Query('from') from?: string, @Query('to') to?: string) {
     return this.reports.getOldGold(from, to);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get('gold-investment')
   getGoldInvestment(@Query('from') from?: string, @Query('to') to?: string) {
     return this.reports.getGoldInvestment(from, to);
