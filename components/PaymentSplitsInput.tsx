@@ -13,7 +13,8 @@ const PAYMENT_MODES = [
   { value: 'bank_transfer', label: 'Bank Transfer' },
   { value: 'cheque', label: 'Cheque' },
   { value: 'emi', label: 'EMI' },
-  { value: 'gold_exchange', label: 'Gold Exchange' },
+  { value: 'gold_exchange', label: 'Old Gold Exchange' },
+  { value: 'previous_bill_adjustment', label: 'Previous Bill Adjustment' },
   { value: 'other', label: 'Other' },
 ];
 
@@ -28,7 +29,7 @@ interface Props {
 const fmt = (n: number) => Math.round(n).toLocaleString('en-IN');
 
 /** Modes that leave a trail outside the till — a UPI ref / card slip / UTR / cheque no. is required. */
-export const MODES_NEEDING_REFERENCE = ['upi', 'card', 'bank_transfer', 'cheque'];
+export const MODES_NEEDING_REFERENCE = ['upi', 'card', 'bank_transfer', 'cheque', 'gold_exchange', 'previous_bill_adjustment'];
 
 /**
  * Validates the payment methods entered for a sale. Returns an error message, or null when
@@ -43,7 +44,9 @@ export function validatePaymentSplits(splits: PaymentSplit[], total?: number): s
     const label = PAYMENT_MODES.find(m => m.value === s.mode)?.label ?? s.mode;
     if (!(amt > 0)) return `Enter an amount greater than zero for ${label}, or remove that row.`;
     if (MODES_NEEDING_REFERENCE.includes(s.mode) && !s.reference.trim()) {
-      return `${label} payment of ₹${fmt(amt)} needs a reference / transaction ID.`;
+      return ['gold_exchange', 'previous_bill_adjustment'].includes(s.mode)
+        ? `${label} of ₹${fmt(amt)} needs its details (${s.mode === 'gold_exchange' ? 'weight, purity, rate' : 'previous invoice number'}).`
+        : `${label} payment of ₹${fmt(amt)} needs a reference / transaction ID.`;
     }
   }
   if (total !== undefined) {
@@ -164,7 +167,7 @@ export default function PaymentSplitsInput({ splits, onChange, totalAmount: rawT
                 <input
                   type="text"
                   className={`flex-1 min-w-0 px-2 py-1.5 rounded-lg border bg-white text-xs text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-slate-300 ${missing ? 'border-red-300' : 'border-slate-200'}`}
-                  placeholder={needsRef ? (split.mode === 'upi' ? 'UPI ref / UTR *' : split.mode === 'card' ? 'Card slip / approval code *' : split.mode === 'cheque' ? 'Cheque no. *' : 'UTR / TXN ID *') : 'Ref (optional)'}
+                  placeholder={needsRef ? (split.mode === 'upi' ? 'UPI ref / UTR *' : split.mode === 'card' ? 'Card slip / approval code *' : split.mode === 'cheque' ? 'Cheque no. *' : split.mode === 'gold_exchange' ? 'Old gold: weight, purity, rate *' : split.mode === 'previous_bill_adjustment' ? 'Previous invoice no. *' : 'UTR / TXN ID *') : 'Ref (optional)'}
                   value={split.reference}
                   onChange={e => updateSplit(idx, 'reference', e.target.value)}
                 />

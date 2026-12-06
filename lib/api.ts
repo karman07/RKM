@@ -1767,3 +1767,26 @@ export interface BillEditLog {
 /** Audit trail of every edit made to a bill, newest first. */
 export const getBillEditHistory = (saleReference: string) =>
   request<BillEditLog[]>(`/inventory/bill/${encodeURIComponent(saleReference)}/edit-history`);
+
+// ── Reports (operational reports shared with managers) ─────────
+export type SalesGroupBy = 'item' | 'customer' | 'salesperson' | 'branch';
+const reportQuery = (p: Record<string, string | undefined>) => {
+  const q = Object.entries(p).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`).join('&');
+  return q ? `?${q}` : '';
+};
+export const getReportSalesRegister = (p: { from?: string; to?: string }) =>
+  request<{ totalCount: number; rows: any[]; totals: Record<string, number> }>(`/reports/sales-register${reportQuery(p)}`);
+export const getReportSales = (p: { from?: string; to?: string; groupBy: SalesGroupBy }) =>
+  request<{ rows: any[] }>(`/reports/sales${reportQuery(p)}`);
+
+/** Downloads a report export (xlsx / pdf) with the manager's session token. */
+export async function downloadReport(path: string, params: Record<string, string | undefined>, filename: string) {
+  const res = await fetch(`${API_BASE}${path}${reportQuery(params)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  if (!res.ok) throw new Error('Download failed');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
