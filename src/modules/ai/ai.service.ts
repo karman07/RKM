@@ -4,7 +4,7 @@ import { Model, Types } from 'mongoose';
 import Anthropic from '@anthropic-ai/sdk';
 import { AiSession, AiSessionDocument } from './schemas/ai-session.schema';
 import { AiConfig, AiConfigDocument } from './schemas/ai-config.schema';
-import { decryptSecret, encryptSecret } from './ai-key.util';
+import { decryptSecret, encryptForChatbot, encryptSecret } from './ai-key.util';
 import { ReportsService } from '../reports/reports.service';
 import { GstReportService } from '../reports/gst-report.service';
 import { AccountingService } from '../reports/accounting.service';
@@ -112,6 +112,60 @@ export class AiService {
     await this.configModel.findOneAndUpdate({ singleton_key: 'global' }, { $set: { api_key_enc: '', api_key_last4: '' } });
     this.client = null;
     return this.getKeyStatus();
+  }
+
+  // ── Gemini key for the website chat assistant ───────────────────────────────────
+
+  async getChatbotKeyStatus() {
+    const doc: any = await this.configModel.findOne({ singleton_key: 'global' }).lean();
+    return {
+      configured: !!doc?.gemini_key_enc,
+      last4: doc?.gemini_key_enc ? doc?.gemini_key_last4 ?? '' : '',
+      updated_at: doc?.gemini_key_enc ? doc?.gemini_updated_at ?? null : null,
+      updated_by: doc?.gemini_key_enc ? doc?.gemini_updated_by_name ?? '' : '',
+    };
+  }
+
+  /** Tests the key with Google first, so a dead or mistyped key can never replace a working one. */
+  async saveChatbotKey(rawKey: string, updatedBy: string) {
+    const key = (rawKey ?? '').trim();
+    if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(key)) {
+      throw new BadRequestException('That does not look like a Google Gemini API key (it should start with "AIza").');
+    }
+    let status = 0;
+    let detail = '';
+    try {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 1 } }),
+        signal: AbortSignal.timeout(15000),
+      });
+      status = res.status;
+      if (!res.ok) detail = ((await res.json().catch(() => null)) as any)?.error?.message ?? '';
+    } catch (e: any) {
+      throw new ServiceUnavailableException(`Could not reach Google to verify the key: ${e?.message ?? 'network error'}`);
+    }
+    if (status === 400 || status === 401 || status === 403) {
+      throw new BadRequestException(
+        `Google rejected this key${detail ? ` (${detail})` : ''}. Create a new key in Google AI Studio, make sure the "Generative Language API" is allowed for it, and try again.`,
+      );
+    }
+    // 429 / 5xx still prove the key itself was accepted.
+    await this.configModel.findOneAndUpdate(
+      { singleton_key: 'global' },
+      { $set: { gemini_key_enc: encryptForChatbot(key), gemini_key_last4: key.slice(-4), gemini_updated_by_name: updatedBy, gemini_updated_at: new Date() } },
+      { upsert: true },
+    );
+    return this.getChatbotKeyStatus();
+  }
+
+  async removeChatbotKey() {
+    await this.configModel.findOneAndUpdate(
+      { singleton_key: 'global' },
+      { $set: { gemini_key_enc: '', gemini_key_last4: '', gemini_updated_at: null } },
+    );
+    return this.getChatbotKeyStatus();
   }
 
   private get model() { return process.env.AI_MODEL || 'claude-opus-5-5'; }

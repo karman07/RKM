@@ -19,6 +19,20 @@ export class AiConfig {
 
   @Prop({ default: '' })
   updated_by_name: string;
+
+  // ── Gemini key for the website chat assistant (read by the separate `ai` service, never returned by any API) ──
+  /** AES-256-GCM payload, same format as api_key_enc but keyed from the database URI (see encryptForChatbot) */
+  @Prop({ default: '' })
+  gemini_key_enc: string;
+
+  @Prop({ default: '' })
+  gemini_key_last4: string;
+
+  @Prop({ default: '' })
+  gemini_updated_by_name: string;
+
+  @Prop({ type: Date, default: null })
+  gemini_updated_at: Date | null;
 }
 
 export const AiConfigSchema = SchemaFactory.createForClass(AiConfig);

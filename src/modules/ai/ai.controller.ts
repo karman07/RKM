@@ -26,6 +26,19 @@ export class AiController {
   @Delete('key')
   removeKey() { return this.ai.removeKey(); }
 
+  // ── Gemini key for the website chat assistant (admin-only; never returned) ─────────
+
+  @Get('chatbot-key')
+  chatbotKeyStatus() { return this.ai.getChatbotKeyStatus(); }
+
+  @Put('chatbot-key')
+  saveChatbotKey(@Body() body: { api_key?: string }, @Req() req: any) {
+    return this.ai.saveChatbotKey(body?.api_key ?? '', req.user?.name || req.user?.email || '');
+  }
+
+  @Delete('chatbot-key')
+  removeChatbotKey() { return this.ai.removeChatbotKey(); }
+
   @Post('chat')
   chat(@Body() body: { message: string; session_id?: string }, @Req() req: any) {
     const message = (body?.message ?? '').trim();
