@@ -1973,7 +1973,7 @@ export function InventoryPageContent() {
                 </div>
               </div>
 
-              <PaymentSplitsInput splits={sellSplits} onChange={setSellSplits} totalAmount={sellAmountDue} enforceTotal={sellAmountDue > 0} />
+              <PaymentSplitsInput splits={sellSplits} onChange={setSellSplits} totalAmount={sellAmountDue} enforceTotal={sellAmountDue > 0} oldGoldRef={sellForm.old_gold_reference} />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -2927,6 +2927,8 @@ export function InventoryPageContent() {
                         <option value="upi">UPI</option>
                         <option value="cheque">Cheque</option>
                         <option value="card">Card</option>
+                        <option value="gold_exchange">Old Gold Exchange</option>
+                        <option value="previous_bill_adjustment">Previous Bill Adjustment</option>
                       </select>
                       <input
                         type="number"
@@ -2940,7 +2942,7 @@ export function InventoryPageContent() {
                         type="text"
                         value={split.reference}
                         onChange={(e) => updateSplit(idx, { reference: e.target.value })}
-                        placeholder={MODES_NEEDING_REFERENCE.includes(split.mode) ? 'Reference / TXN ID *' : 'Reference (optional)'}
+                        placeholder={split.mode === 'gold_exchange' ? 'Old gold: weight, purity, rate *' : split.mode === 'previous_bill_adjustment' ? 'Previous invoice no. *' : MODES_NEEDING_REFERENCE.includes(split.mode) ? 'Reference / TXN ID *' : 'Reference (optional)'}
                         className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold text-slate-900 focus:outline-[#7A1C2A] shadow-sm min-w-0"
                       />
                       <button
@@ -2962,6 +2964,18 @@ export function InventoryPageContent() {
                     </div>
                   ))}
                 </div>
+                {checkoutForm.old_gold_reference?.trim() && !checkoutSplits.some((sp) => sp.mode === 'gold_exchange') && (
+                  <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs font-bold border bg-amber-50 border-amber-300 text-amber-800">
+                    <span>An Old Gold Reference is entered, but no &quot;Old Gold Exchange&quot; payment is added — the bill will show this amount as another payment method.</span>
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutSplits((prev) => [...prev, { mode: 'gold_exchange', amount: 0, reference: checkoutForm.old_gold_reference?.trim() || '' }])}
+                      className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-black uppercase tracking-wider"
+                    >
+                      Add Old Gold Exchange
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={addSplitRow}
