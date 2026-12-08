@@ -54,8 +54,9 @@ const FILTER_ORDER = [
   "occasion",
 ] as const;
 
-// The default list (no price chosen) stays within the featured band; products above it are reached through the price ranges below.
-const LIMIT_TO_PRICE_BAND = true;
+// The default list shows every product that is live on the website. (It used to be limited to the featured price band, which
+// hid everything above ₹1 lakh, e.g. the Kitty Sets.) The price ranges below still narrow the list when a customer picks one.
+const LIMIT_TO_PRICE_BAND = false;
 const BAND_MIN = FEATURED_MIN;
 const BAND_MAX = FEATURED_MAX;
 const PRICE_OPTIONS = PRICE_RANGES;
