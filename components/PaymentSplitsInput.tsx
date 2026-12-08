@@ -24,6 +24,8 @@ interface Props {
   totalAmount: number;
   /** If provided, validate that splits sum equals this */
   enforceTotal?: boolean;
+  /** The 'Old Gold Reference' typed on the same bill — if set but no old-gold payment row exists, warn. */
+  oldGoldRef?: string;
 }
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-IN');
@@ -59,7 +61,7 @@ export function validatePaymentSplits(splits: PaymentSplit[], total?: number): s
   return null;
 }
 
-export default function PaymentSplitsInput({ splits, onChange, totalAmount: rawTotalAmount, enforceTotal = true }: Props) {
+export default function PaymentSplitsInput({ splits, onChange, totalAmount: rawTotalAmount, enforceTotal = true, oldGoldRef }: Props) {
   // Bills are settled in whole rupees — the amount to collect is always rounded off.
   const totalAmount = Math.round(rawTotalAmount);
   const paidTotal = splits.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
@@ -186,6 +188,19 @@ export default function PaymentSplitsInput({ splits, onChange, totalAmount: rawT
           </div>
         ))}
       </div>
+
+      {oldGoldRef?.trim() && !splits.some(s => s.mode === 'gold_exchange') && (
+        <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs font-bold border bg-amber-50 border-amber-300 text-amber-800">
+          <span>An Old Gold Reference is entered, but no &quot;Old Gold Exchange&quot; payment is added — the bill will show this amount as another payment method.</span>
+          <button
+            type="button"
+            onClick={() => onChange([...splits, { mode: 'gold_exchange', amount: '', reference: oldGoldRef.trim() }])}
+            className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-black uppercase tracking-wider"
+          >
+            Add Old Gold Exchange
+          </button>
+        </div>
+      )}
 
       {/* Total bar */}
       <div className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-black border ${isBalanced ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}>

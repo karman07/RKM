@@ -1687,6 +1687,7 @@ export default function InventoryPage() {
                 splits={paymentSplits}
                 onChange={setPaymentSplits}
                 totalAmount={Math.max(0, (parseFloat(newSellingPrice) || (statusModal?.selling_price ?? 0)) - advanceTotal)}
+                oldGoldRef={oldGoldRef}
               />
 
               <OldGoldRefInput value={oldGoldRef} onChange={setOldGoldRef} phone={customerDraft.phone} />
@@ -1876,6 +1877,7 @@ export default function InventoryPage() {
             splits={cartPaymentSplits}
             onChange={setCartPaymentSplits}
             totalAmount={Math.max(0, cartTotal - cartAdvanceTotal)}
+            oldGoldRef={cartOldGoldRef}
           />
 
           <div className="pt-2 flex gap-4">
