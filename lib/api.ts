@@ -3546,6 +3546,19 @@ export const saveAiKey = (api_key: string) =>
   aiRequest<AiKeyStatus>('/ai/key', { method: 'PUT', body: JSON.stringify({ api_key }) });
 export const removeAiKey = () => aiRequest<AiKeyStatus>('/ai/key', { method: 'DELETE' });
 
+// ─── Gemini key for the website chat assistant ───────────────────────────────
+
+export interface ChatbotKeyStatus {
+  configured: boolean;
+  last4: string;
+  updated_at: string | null;
+  updated_by: string;
+}
+export const getChatbotKeyStatus = () => aiRequest<ChatbotKeyStatus>('/ai/chatbot-key');
+export const saveChatbotKey = (api_key: string) =>
+  aiRequest<ChatbotKeyStatus>('/ai/chatbot-key', { method: 'PUT', body: JSON.stringify({ api_key }) });
+export const removeChatbotKey = () => aiRequest<ChatbotKeyStatus>('/ai/chatbot-key', { method: 'DELETE' });
+
 export const changeOwnPassword = (currentPassword: string, newPassword: string) =>
   request<{ success: boolean }>('/users/me/password', {
     method: 'PATCH',

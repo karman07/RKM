@@ -6,6 +6,7 @@ import { useAppTheme } from '@/components/AppThemeContext';
 import { APP_THEME } from '@/lib/theme-constants';
 import { MessageCircle, Mail, Bell, AlertCircle, MessageSquare, Globe } from 'lucide-react';
 import { BRAND_NAME, BRAND_SHORT } from '@/lib/brand';
+import ChatbotKeyCard from '@/components/ChatbotKeyCard';
 
 // ─── Static metadata for each pricing category ────────────────────────────────
 
@@ -774,6 +775,9 @@ return (
           </div>
         </div>
       </section>
+
+      {/* ── Website chat assistant: Gemini key ── */}
+      <ChatbotKeyCard colors={colors} />
 
       {/* ── Website: homepage banners & social links ── */}
       <section className="rounded-[2rem] border overflow-hidden shadow-sm" style={{ backgroundColor: colors.bg, borderColor: colors.border }}>
