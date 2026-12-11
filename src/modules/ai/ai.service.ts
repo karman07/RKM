@@ -129,13 +129,14 @@ export class AiService {
   /** Tests the key with Google first, so a dead or mistyped key can never replace a working one. */
   async saveChatbotKey(rawKey: string, updatedBy: string) {
     const key = (rawKey ?? '').trim();
-    if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(key)) {
-      throw new BadRequestException('That does not look like a Google Gemini API key (it should start with "AIza").');
+    // Google issues two formats: classic keys ("AIza…") and the newer auth keys ("AQ.…").
+    if (!/^(AIza[0-9A-Za-z_\-]{30,}|AQ\.[0-9A-Za-z_.\-]{20,})$/.test(key)) {
+      throw new BadRequestException('That does not look like a Google Gemini API key (it should start with "AIza" or "AQ.").');
     }
     let status = 0;
     let detail = '';
     try {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({ contents: [{ parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 1 } }),
