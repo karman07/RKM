@@ -3255,7 +3255,9 @@ export interface CustomerAdvance {
   mode: string;
   payment_splits?: { mode: string; amount: number; reference?: string }[];
   note: string;
-  status: 'active' | 'closed';
+  status: 'active' | 'closed' | 'reversed';
+  reversal_reason?: string;
+  reversed_at?: string | null;
   lock_in_days: number;
   lock_in_expires_at: string | null;
   locked: boolean;
@@ -3303,6 +3305,10 @@ export const createCustomerAdvance = (customerId: string, data: {
 /** Looks up active advance balances for a customer by phone — used at time of sale */
 export const getAdvanceBalance = (phone: string) =>
   request<CustomerAdvance[]>(`/customers/advances/balance?phone=${encodeURIComponent(phone)}`);
+
+/** Admin only: cancels an advance receipt that has not been redeemed/deducted. Kept for audit, excluded from totals. */
+export const reverseCustomerAdvance = (id: string, reason: string) =>
+  request<CustomerAdvance>(`/customers/advances/${id}/reverse`, { method: 'POST', body: JSON.stringify({ reason }) });
 
 /** Redeems (applies) an amount from an advance — omitting saleReference (no linked sale) automatically incurs a 5% penalty, enforced server-side */
 export const redeemCustomerAdvance = (id: string, data: {

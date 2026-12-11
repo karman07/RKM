@@ -8,6 +8,7 @@ import { downloadCsv } from '@/lib/export-utils';
 import { useAppTheme } from '@/components/AppThemeContext';
 import { APP_THEME } from '@/lib/theme-constants';
 import AdvanceReceiptModal from '@/components/AdvanceReceiptModal';
+import ReverseAdvanceModal, { canReverseAdvance } from '@/components/ReverseAdvanceModal';
 
 function fmtFull(n: number) {
   return `₹${Number(n ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -52,6 +53,7 @@ export default function AdvancePaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState<CustomerAdvance | null>(null);
+  const [reversing, setReversing] = useState<CustomerAdvance | null>(null);
   const [staffId, setStaffId] = useState('');
   const [staffSummary, setStaffSummary] = useState<StaffAdvanceSummaryRow[]>([]);
 
@@ -166,7 +168,7 @@ export default function AdvancePaymentsPage() {
           <table className="w-full min-w-[1000px]">
             <thead>
               <tr className="bg-slate-50/60 border-b border-slate-100">
-                {['Date', 'Customer', 'Amount', 'Mode', 'Redeemed', 'Balance', 'Status', 'Received By'].map(h => (
+                {['Date', 'Customer', 'Amount', 'Mode', 'Redeemed', 'Balance', 'Status', 'Received By', ''].map(h => (
                   <th key={h} className="px-5 py-3 text-left text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -174,12 +176,12 @@ export default function AdvancePaymentsPage() {
             <tbody>
               {loading ? (
                 Array.from({ length: 8 }).map((_, i) => (
-                  <tr key={i} className="border-b border-slate-50"><td colSpan={8} className="px-5 py-4"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td></tr>
+                  <tr key={i} className="border-b border-slate-50"><td colSpan={9} className="px-5 py-4"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td></tr>
                 ))
               ) : error ? (
-                <tr><td colSpan={8} className="px-5 py-12 text-center text-sm font-bold text-red-500">{error}</td></tr>
+                <tr><td colSpan={9} className="px-5 py-12 text-center text-sm font-bold text-red-500">{error}</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={8} className="px-5 py-12 text-center text-sm font-bold text-slate-400">No advances found{filtersActive ? ' for these filters' : ''}</td></tr>
+                <tr><td colSpan={9} className="px-5 py-12 text-center text-sm font-bold text-slate-400">No advances found{filtersActive ? ' for these filters' : ''}</td></tr>
               ) : rows.map(a => (
                 <tr key={a._id} onClick={() => setReceipt(a)} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 transition-colors cursor-pointer">
                   <td className="px-5 py-3.5 text-[12px] font-bold text-slate-500 whitespace-nowrap">{fmtDate(a.createdAt)}</td>
@@ -192,7 +194,7 @@ export default function AdvancePaymentsPage() {
                   <td className="px-5 py-3.5 text-sm font-semibold text-slate-500">{fmtFull(a.amountRedeemed)}</td>
                   <td className="px-5 py-3.5 text-sm font-black text-emerald-600">{fmtFull(a.availableBalance)}</td>
                   <td className="px-5 py-3.5">
-                    <span className={`px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${a.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>{a.status}</span>
+                    <span className={`px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${a.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : a.status === 'reversed' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-slate-100 text-slate-500 border-slate-200'}`} title={a.status === 'reversed' ? a.reversal_reason : undefined}>{a.status}</span>
                   </td>
                   <td className="px-5 py-3.5 text-sm font-semibold text-slate-500 truncate max-w-[160px]">{typeof a.createdBy === 'object' && a.createdBy ? (
                     <button onClick={() => { setStaffId(a.createdBy && typeof a.createdBy === 'object' ? a.createdBy._id : ''); setPage(1); }}
@@ -200,6 +202,12 @@ export default function AdvancePaymentsPage() {
                       {a.createdBy.name}{a.createdBy.role ? <span className="ml-1.5 text-[9px] font-black uppercase tracking-widest text-slate-300">{a.createdBy.role}</span> : null}
                     </button>
                   ) : '—'}</td>
+                  <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                    {canReverseAdvance(a) && (
+                      <button onClick={e => { e.stopPropagation(); setReversing(a); }}
+                        className="px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border border-red-200 text-red-600 hover:bg-red-50">Reverse</button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -234,6 +242,7 @@ export default function AdvancePaymentsPage() {
         </div>
       </div>
 
+      {reversing && <ReverseAdvanceModal advance={reversing} onClose={() => setReversing(null)} onReversed={u => setRows(rs => rs.map(r => r._id === u._id ? { ...r, ...u, createdBy: r.createdBy } : r))} />}
       {receipt && <AdvanceReceiptModal advance={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );

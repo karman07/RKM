@@ -24,6 +24,7 @@ import CancelPreBookingModal from '@/components/CancelPreBookingModal';
 import AccountStatementModal from '@/components/AccountStatementModal';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import ReverseAdvanceModal, { canReverseAdvance } from '@/components/ReverseAdvanceModal';
 import {
   Users, Mail, Phone, MapPin, ChevronLeft, Calendar, ShoppingBag,
   CreditCard, Target, ShieldCheck, TrendingUp, Package, Gem, Download, Plus, Wallet, X,
@@ -406,6 +407,7 @@ function AdvanceCard({ advance, orders, onChanged }: { advance: CustomerAdvance;
   const [redeemNote, setRedeemNote] = useState('');
   const [redeemLoading, setRedeemLoading] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
+  const [showReverse, setShowReverse] = useState(false);
   const creator = creatorName(advance.createdBy);
   const redeemableSales = orders.filter(o => o.sale_reference);
   const NO_SALE_PENALTY_PCT = 5;
@@ -464,7 +466,15 @@ function AdvanceCard({ advance, orders, onChanged }: { advance: CustomerAdvance;
             >
               <Receipt className="w-3 h-3" /> Receipt
             </button>
-            <span className={`px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${advance.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+            {canReverseAdvance(advance) && (
+              <button
+                onClick={() => setShowReverse(true)}
+                className="px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border border-red-200 bg-white text-red-600 hover:bg-red-50 transition-all"
+              >
+                Reverse
+              </button>
+            )}
+            <span className={`px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${advance.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : advance.status === 'reversed' ? 'bg-red-50 text-red-600 border-red-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
               {advance.status}
             </span>
           </div>
@@ -627,6 +637,9 @@ function AdvanceCard({ advance, orders, onChanged }: { advance: CustomerAdvance;
         </div>
       )}
 
+      {showReverse && (
+        <ReverseAdvanceModal advance={advance} onClose={() => setShowReverse(false)} onReversed={onChanged} />
+      )}
       {showReceipt && (
         <AdvanceReceiptModal advance={advance} onClose={() => setShowReceipt(false)} />
       )}
