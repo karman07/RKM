@@ -57,7 +57,7 @@ export default function ChatbotKeyCard({ colors }: { colors: Colors }) {
         <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
           <label className="flex-1 block text-[10px] font-bold uppercase tracking-widest" style={{ color: colors.textMuted }}>
             {status?.configured ? 'Replace with a new key' : 'Google Gemini API key'}
-            <input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={key} onChange={e => setKey(e.target.value)}
+            <input type="password" autoComplete="off" spellCheck={false} placeholder="AIza… or AQ.…" value={key} onChange={e => setKey(e.target.value)}
               className="mt-1 w-full px-4 py-2.5 border rounded-xl text-sm font-mono outline-none normal-case tracking-normal"
               style={{ borderColor: colors.border, color: colors.textMain, backgroundColor: 'transparent' }} />
           </label>
