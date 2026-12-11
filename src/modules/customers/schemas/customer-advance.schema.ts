@@ -6,6 +6,8 @@ export type CustomerAdvanceDocument = CustomerAdvance & Document;
 export enum CustomerAdvanceStatus {
   ACTIVE = 'active',
   CLOSED = 'closed',
+  /** Admin cancelled the receipt — money returned to the customer; excluded from all totals */
+  REVERSED = 'reversed',
 }
 
 @Schema({ timestamps: true })
@@ -65,6 +67,16 @@ export class CustomerAdvance {
 
   @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null })
   createdBy: mongoose.Types.ObjectId | null;
+
+  /** Set when an admin reverses this advance (money handed back) */
+  @Prop({ type: Date, default: null })
+  reversed_at: Date | null;
+
+  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null })
+  reversed_by: mongoose.Types.ObjectId | null;
+
+  @Prop({ trim: true, default: '' })
+  reversal_reason: string;
 
   /** Audit trail of individual redemption events */
   @Prop({

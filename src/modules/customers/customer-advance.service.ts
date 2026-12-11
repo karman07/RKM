@@ -52,7 +52,9 @@ export class CustomerAdvanceService {
 
   private withBalance(doc: CustomerAdvanceDocument) {
     const obj = doc.toObject() as any;
-    obj.availableBalance = Math.max(0, (obj.amount || 0) - (obj.amountRedeemed || 0) - (obj.amountForfeited || 0));
+    obj.availableBalance = obj.status === CustomerAdvanceStatus.REVERSED
+      ? 0
+      : Math.max(0, (obj.amount || 0) - (obj.amountRedeemed || 0) - (obj.amountForfeited || 0));
     obj.locked = !!(obj.lock_in_expires_at && new Date(obj.lock_in_expires_at) > new Date());
     return obj;
   }
@@ -257,6 +259,54 @@ export class CustomerAdvanceService {
   }
 
   /**
+   * Admin-only: cancels an advance receipt (money handed back to the customer). The record is kept
+   * for audit with status 'reversed' and drops out of every total. Only an advance that has not been
+   * used at all can be reversed — anything already redeemed or deducted must be handled on its sale.
+   */
+  async reverseAdvance(id: string, reason: string, staffId?: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid advance id');
+    const why = (reason || '').trim();
+    if (why.length < 3) throw new BadRequestException('Please give a reason for reversing this advance');
+
+    const advance = await this.advanceModel.findById(id).exec();
+    if (!advance) throw new NotFoundException('Advance not found');
+    if (advance.status === CustomerAdvanceStatus.REVERSED) throw new BadRequestException('This advance has already been reversed');
+    if ((advance.amountRedeemed || 0) > 0 || (advance.amountForfeited || 0) > 0 || (advance.redemptionHistory?.length ?? 0) > 0) {
+      throw new BadRequestException('This advance has already been used (redeemed or deducted) and cannot be reversed.');
+    }
+
+    // An advance that holds a live pre-booking must be released from the pre-booking first.
+    const inventory = this.advanceModel.db.models['InventoryItem'];
+    if (inventory) {
+      const held = await inventory.countDocuments({ prebooking_advance_id: id, status: 'reserved' });
+      if (held > 0) throw new BadRequestException('This advance belongs to an active pre-booking. Cancel the pre-booking first, then reverse the advance.');
+    }
+
+    // Atomic claim so two admins cannot reverse the same receipt twice.
+    const updated = await this.advanceModel.findOneAndUpdate(
+      { _id: id, status: { $ne: CustomerAdvanceStatus.REVERSED }, amountRedeemed: { $in: [0, null] }, amountForfeited: { $in: [0, null] } },
+      {
+        $set: {
+          status: CustomerAdvanceStatus.REVERSED,
+          reversed_at: new Date(),
+          reversed_by: staffId && Types.ObjectId.isValid(staffId) ? new Types.ObjectId(staffId) : null,
+          reversal_reason: why,
+        },
+      },
+      { new: true },
+    ).exec();
+    if (!updated) throw new BadRequestException('This advance could not be reversed — it may have just been used or reversed.');
+
+    this.logger.warn(`Advance ${id} (₹${updated.amount}, ${updated.customerName}) reversed by ${staffId || 'unknown'}: ${why}`);
+    const populated = await updated.populate([
+      { path: 'createdBy', select: 'name role' },
+      { path: 'branch_id', select: 'name code address city state pincode phone gstin' },
+      { path: 'customer', select: 'name phone address city state pincode country' },
+    ]);
+    return this.withBalance(populated);
+  }
+
+  /**
    * Forfeits part (or all) of an advance's remaining balance as a cancellation deduction —
    * the store keeps this amount instead of it staying redeemable as customer credit.
    */
@@ -321,7 +371,7 @@ export class CustomerAdvanceService {
         .populate('customer', 'name phone')
         .exec(),
       this.advanceModel.aggregate([
-        { $match: filter },
+        { $match: { ...filter, status: { $ne: CustomerAdvanceStatus.REVERSED } } },
         {
           $group: {
             _id: null,
@@ -359,7 +409,7 @@ export class CustomerAdvanceService {
    * `branchId` limits it to one branch (managers).
    */
   async getStaffAdvanceSummary(branchId?: string) {
-    const match: any = { createdBy: { $ne: null } };
+    const match: any = { createdBy: { $ne: null }, status: { $ne: CustomerAdvanceStatus.REVERSED } };
     if (branchId && Types.ObjectId.isValid(branchId)) match.branch_id = new Types.ObjectId(branchId);
     const monthStart = new Date();
     monthStart.setDate(1);
@@ -439,7 +489,7 @@ export class CustomerAdvanceService {
     since.setDate(since.getDate() - days);
     since.setHours(0, 0, 0, 0);
 
-    const match: any = { createdAt: { $gte: since } };
+    const match: any = { createdAt: { $gte: since }, status: { $ne: CustomerAdvanceStatus.REVERSED } };
     if (staffId) match.createdBy = staffId;
 
     const [totalStats, byMode, recent] = await Promise.all([

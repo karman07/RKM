@@ -149,7 +149,8 @@ export class CustomersService {
 
     // Create new customer
     const newCustomer = new this.customerModel({
-      name: registerDto.name,
+      // Name/email/address are collected at checkout; until then the verified number stands in as the display name.
+      name: registerDto.name?.trim() || phone,
       email,
       phone,
       gender: registerDto.gender,

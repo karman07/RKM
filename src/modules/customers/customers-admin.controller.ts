@@ -163,6 +163,18 @@ export class CustomersAdminController {
     return this.customerAdvanceService.redeemAdvance(advanceId, { ...body, staffId: req.user?.userId });
   }
 
+  /** Reverse (cancel) an advance receipt — admin only; only for advances not yet redeemed/deducted */
+  @Post('advances/:advanceId/reverse')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  async reverseAdvance(
+    @Param('advanceId') advanceId: string,
+    @Body() body: { reason: string },
+    @Req() req: any,
+  ) {
+    return this.customerAdvanceService.reverseAdvance(advanceId, body?.reason, req.user?.userId);
+  }
+
   /** List all advances recorded for a customer (360 page / ledger) */
   @Get(':id/advances')
   @UseGuards(RolesGuard)
