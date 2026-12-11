@@ -87,9 +87,13 @@ export default function CheckoutPage() {
     if (!customer) return;
     setForm((f) => ({
       ...f,
-      name: customer.name || "",
+      // A name equal to the phone number is just the sign-up placeholder — ask for the real one here.
+      name: customer.name && customer.name.replace(/\D/g, "") !== (customer.phone || "").replace(/\D/g, "") ? customer.name : "",
       email: customer.email || "",
       phone: customer.phone || "",
+      address: f.address || (customer as any).address || "",
+      city: f.city || (customer as any).city || "",
+      pincode: f.pincode || (customer as any).pincode || "",
     }));
   }, [customer]);
 
@@ -224,6 +228,12 @@ export default function CheckoutPage() {
         }),
       });
       if (!orderRes.ok) throw new Error((await orderRes.json()).message || "Order failed");
+      // Remember the details given here on the customer's profile (best effort, never blocks the order).
+      fetch(`${API_BASE_URL}/customers/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ name: form.name, email: form.email, address: form.address, city: form.city, state: form.state, pincode: form.pincode, country: "India" }),
+      }).catch(() => { });
       const { order_id, razorpay_order_id, key_id } = await orderRes.json();
 
       // 2. Open Razorpay
@@ -303,28 +313,31 @@ export default function CheckoutPage() {
                   required
                   placeholder="Full Name *"
                   value={form.name}
-                  readOnly
-                  className="col-span-2 bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
+                  onChange={set("name")}
+                  readOnly={!!form.name && !!customer?.name && customer.name === form.name}
+                  className={`col-span-2 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm ${(!!form.name && customer?.name === form.name) ? "bg-slate-100 text-slate-700 cursor-not-allowed" : "bg-white focus:outline-none focus:border-[#B8975A]"}`}
                 />
                 <input
                   required
                   type="email"
                   placeholder="Email *"
                   value={form.email}
-                  readOnly
-                  className="bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
+                  onChange={set("email")}
+                  readOnly={!!customer?.email}
+                  className={`border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm ${customer?.email ? "bg-slate-100 text-slate-700 cursor-not-allowed" : "bg-white focus:outline-none focus:border-[#B8975A]"}`}
                 />
                 <input
                   required
                   type="tel"
                   placeholder="Phone *"
                   value={form.phone}
-                  readOnly
-                  className="bg-slate-100 border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm text-slate-700 cursor-not-allowed"
+                  onChange={set("phone")}
+                  readOnly={!!customer?.phone}
+                  className={`border border-[#EDEAE4] px-6 py-4 rounded-2xl text-sm ${customer?.phone ? "bg-slate-100 text-slate-700 cursor-not-allowed" : "bg-white focus:outline-none focus:border-[#B8975A]"}`}
                 />
               </div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Contact details are auto-filled from your profile and cannot be edited here.
+                Verified contact details are filled from your account.
               </p>
             </section>
 

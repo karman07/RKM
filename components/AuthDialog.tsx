@@ -321,8 +321,17 @@ export default function AuthDialog() {
         setStep('success');
         setTimeout(() => dispatch(closeAuthDialog()), 1500);
       } else if (data.needsRegistration) {
-        if (data.firebaseAuthData?.email) setEmail(data.firebaseAuthData.email);
-        setStep('details');
+        // OTP is all we ask at sign-up — name, email and address are collected at checkout.
+        const reg = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/customers/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ firebaseToken: token, email: data.firebaseAuthData?.email || undefined })
+        });
+        const regData = await reg.json();
+        if (!reg.ok) throw new Error(regData.message || 'Registration failed');
+        dispatch(setAuth({ token: regData.access_token, customer: regData.customer }));
+        setStep('success');
+        setTimeout(() => dispatch(closeAuthDialog()), 1500);
       } else {
         throw new Error(data.message || 'Verification Failed');
       }
@@ -361,11 +370,7 @@ export default function AuthDialog() {
           firebaseToken: token,
           name,
           email,
-          gender,
-          address,
-          city,
-          state: stateName,
-          country
+          gender
         })
       });
       const data = await res.json();
@@ -547,7 +552,7 @@ export default function AuthDialog() {
             <form onSubmit={handleRegister} className="space-y-5 animate-in fade-in zoom-in-95 duration-500">
               <div className="text-center mb-6">
                 <h3 className="text-lg font-serif font-bold text-slate-900">Complete Profile</h3>
-                <p className="text-xs text-slate-500 mt-1 font-medium">Almost there! We need a few more details to create your exclusive account.</p>
+                <p className="text-xs text-slate-500 mt-1 font-medium">Almost there! Just your name and email to create your account. Delivery address is asked at checkout.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -569,190 +574,6 @@ export default function AuthDialog() {
                     <option value="female">Female</option>
                     <option value="other">Other</option>
                   </select>
-                </div>
-              </div>
-
-              <div className="space-y-4 pt-2 border-t border-slate-100">
-                <div className="flex items-center gap-2 text-[#7A1238]">
-                  <MapPin size={14} /> <span className="text-[10px] font-bold uppercase tracking-[0.2em]">Delivery Information</span>
-                </div>
-                
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">Address Line</label>
-                  <input required value={address} onChange={e => setAddress(e.target.value)} className="w-full px-4 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#7A1238]" placeholder="House No, Street, Landmark" />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Mobile: dim backdrop behind the bottom-sheet lists; tap to close */}
-                  {activeDropdown && (
-                    <div className="fixed inset-0 z-[75] bg-slate-900/30 sm:hidden" onClick={() => setActiveDropdown(null)} />
-                  )}
-                  {/* Country Searchable Dropdown */}
-                  <div className="space-y-1.5 relative">
-                    <label className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">Country</label>
-                    <div 
-                      onClick={() => setActiveDropdown(activeDropdown === 'country' ? null : 'country')}
-                      className={`w-full px-4 py-3 text-sm bg-slate-50 border ${activeDropdown === 'country' ? 'border-[#7A1238] ring-1 ring-[#7A1238]' : 'border-slate-200'} rounded-xl cursor-pointer flex items-center justify-between transition-all`}
-                    >
-                      <span className={country ? 'text-slate-900' : 'text-slate-400'}>
-                        {country || 'Select Country'}
-                      </span>
-                      <ChevronDown size={14} className={`text-slate-400 transition-transform ${activeDropdown === 'country' ? 'rotate-180' : ''}`} />
-                    </div>
-
-                    {activeDropdown === 'country' && (
-                      <div className="fixed inset-x-3 bottom-3 z-[80] sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:left-0 sm:right-0 sm:mt-2 bg-white border border-slate-100 shadow-2xl rounded-2xl sm:z-[70] overflow-hidden">
-                        <div className="p-2 border-b border-slate-50 sticky top-0 bg-white z-10">
-                          <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" size={14} />
-                            <input 
-                              autoFocus
-                              placeholder="Search country..."
-                              value={countrySearch}
-                              onChange={e => setCountrySearch(e.target.value)}
-                              className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-100 rounded-lg outline-none focus:border-[#C07090]"
-                              onClick={e => e.stopPropagation()}
-                            />
-                          </div>
-                        </div>
-                        <div className="max-h-[45vh] sm:max-h-[220px] overflow-y-auto custom-scrollbar">
-                          {filteredCountries.length > 0 ? (
-                            filteredCountries.map((c, idx) => (
-                              <div
-                                key={`${c.name}-${idx}`}
-                                onClick={() => {
-                                  setCountry(c.name);
-                                  setStateName('');
-                                  setCity('');
-                                  setCountrySearch('');
-                                  setActiveDropdown(null);
-                                }}
-                                className={`px-4 py-2.5 text-xs cursor-pointer transition-colors flex items-center gap-2 ${country === c.name ? 'bg-[#FDF4F6] text-[#5C0828] font-bold' : 'text-slate-600 hover:bg-slate-50'}`}
-                              >
-                                {c.name}
-                              </div>
-                            ))
-                          ) : (
-                            <div className="px-4 py-8 text-center text-slate-400 text-xs italic">No country found</div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  
-                  {/* State Searchable Dropdown */}
-                  <div className="space-y-1.5 relative">
-                    <label className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">State</label>
-                    <div 
-                      onClick={() => !country ? null : setActiveDropdown(activeDropdown === 'state' ? null : 'state')}
-                      className={`w-full px-4 py-3 text-sm bg-slate-50 border ${activeDropdown === 'state' ? 'border-[#7A1238] ring-1 ring-[#7A1238]' : 'border-slate-200'} rounded-xl transition-all ${!country ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} flex items-center justify-between`}
-                    >
-                      <span className={stateName ? 'text-slate-900' : 'text-slate-400'}>
-                        {stateName || 'Select State'}
-                      </span>
-                      <ChevronDown size={14} className={`text-slate-400 transition-transform ${activeDropdown === 'state' ? 'rotate-180' : ''}`} />
-                    </div>
-
-                    {activeDropdown === 'state' && (
-                      <div className="fixed inset-x-3 bottom-3 z-[80] sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:left-0 sm:right-0 sm:mt-2 bg-white border border-slate-100 shadow-2xl rounded-2xl sm:z-[70] overflow-hidden">
-                        <div className="p-2 border-b border-slate-50 sticky top-0 bg-white z-10">
-                          <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" size={14} />
-                            <input 
-                              autoFocus
-                              placeholder="Search state..."
-                              value={stateSearch}
-                              onChange={e => setStateSearch(e.target.value)}
-                              className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-100 rounded-lg outline-none focus:border-[#C07090]"
-                              onClick={e => e.stopPropagation()}
-                            />
-                          </div>
-                        </div>
-                        <div className="max-h-[45vh] sm:max-h-[220px] overflow-y-auto custom-scrollbar">
-                          {filteredStates.length > 0 ? (
-                            filteredStates.map((s: any, idx: number) => (
-                              <div
-                                key={`${s.name}-${idx}`}
-                                onClick={() => {
-                                  setStateName(s.name);
-                                  setCity('');
-                                  setStateSearch('');
-                                  setActiveDropdown(null);
-                                }}
-                                className={`px-4 py-2.5 text-xs cursor-pointer transition-colors flex items-center gap-2 ${stateName === s.name ? 'bg-[#FDF4F6] text-[#5C0828] font-bold' : 'text-slate-600 hover:bg-slate-50'}`}
-                              >
-                                {s.name}
-                              </div>
-                            ))
-                          ) : (
-                            <div className="px-4 py-8 text-center text-slate-400 text-xs italic">No state found</div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* City Searchable Dropdown */}
-                  <div className="space-y-1.5 col-span-2 relative">
-                    <label className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">City</label>
-                    <div 
-                      onClick={() => !stateName ? null : setActiveDropdown(activeDropdown === 'city' ? null : 'city')}
-                      className={`w-full px-4 py-3 text-sm bg-slate-50 border ${activeDropdown === 'city' ? 'border-[#7A1238] ring-1 ring-[#7A1238]' : 'border-slate-200'} rounded-xl transition-all ${!stateName ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} flex items-center justify-between`}
-                    >
-                      <span className={city ? 'text-slate-900' : 'text-slate-400'}>
-                        {city || 'Select City'}
-                      </span>
-                      <ChevronDown size={14} className={`text-slate-400 transition-transform ${activeDropdown === 'city' ? 'rotate-180' : ''}`} />
-                    </div>
-
-                    {activeDropdown === 'city' && (
-                      <div className="fixed inset-x-3 bottom-3 z-[80] sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:left-0 sm:right-0 sm:mt-2 bg-white border border-slate-100 shadow-2xl rounded-2xl sm:z-[70] overflow-hidden">
-                        <div className="p-2 border-b border-slate-50 sticky top-0 bg-white z-10">
-                          <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" size={14} />
-                            <input 
-                              autoFocus
-                              placeholder="Search city..."
-                              value={citySearch}
-                              onChange={e => setCitySearch(e.target.value)}
-                              className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-100 rounded-lg outline-none focus:border-[#C07090]"
-                              onClick={e => e.stopPropagation()}
-                            />
-                          </div>
-                        </div>
-                        <div className="max-h-[45vh] sm:max-h-[220px] overflow-y-auto custom-scrollbar">
-                          {filteredCities.length > 0 ? (
-                            filteredCities.map((cityName, idx) => (
-                              <div
-                                key={`${cityName}-${idx}`}
-                                onClick={() => {
-                                  setCity(cityName);
-                                  setCitySearch('');
-                                  setActiveDropdown(null);
-                                }}
-                                className={`px-4 py-2.5 text-xs cursor-pointer transition-colors flex items-center gap-2 ${city === cityName ? 'bg-[#FDF4F6] text-[#5C0828] font-bold' : 'text-slate-600 hover:bg-slate-50'}`}
-                              >
-                                {cityName}
-                              </div>
-                            ))
-                          ) : (
-                            citiesLoading ? (
-                              <div className="px-4 py-8 text-center text-slate-400 text-xs italic">Loading cities…</div>
-                            ) : citySearch.trim() ? (
-                              <div
-                                onClick={() => { setCity(citySearch.trim()); setCitySearch(''); setActiveDropdown(null); }}
-                                className="px-4 py-3 text-xs cursor-pointer text-[#5C0828] font-bold hover:bg-slate-50"
-                              >
-                                Use “{citySearch.trim()}”
-                              </div>
-                            ) : (
-                              <div className="px-4 py-8 text-center text-slate-400 text-xs italic">City list unavailable — type your city above</div>
-                            )
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
                 </div>
               </div>
 
