@@ -21,9 +21,12 @@ const src = (u?: string) => {
 export default function CategoryStrip({ categories }: { categories: StripCategory[] }) {
   if (categories.length === 0) return null;
   return (
-    <section className="bg-white py-8 md:py-10 px-4 border-b" style={{ borderColor: "#F1E8D6" }}>
+    <section className="bg-white py-8 md:py-10 border-b" style={{ borderColor: "#F1E8D6" }}>
       <div className="max-w-[1440px] mx-auto">
-        <div className="flex gap-5 md:gap-9 overflow-x-auto scrollbar-hide md:justify-center px-2">
+        {/* The scroller runs edge to edge; the inner row has its own side padding and centres itself only when it fits,
+            so nothing is clipped on the left (justify-center on an overflowing row hides the first items). */}
+        <div className="overflow-x-auto scrollbar-hide">
+         <div className="flex gap-5 md:gap-9 w-max mx-auto px-5 md:px-8">
           {categories.map((c) => {
             const img = src(c.image_url || c.fallbackImage);
             return (
@@ -42,6 +45,7 @@ export default function CategoryStrip({ categories }: { categories: StripCategor
               </Link>
             );
           })}
+         </div>
         </div>
       </div>
     </section>
