@@ -1266,9 +1266,9 @@ export default function ProductsPage() {
               <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
                 <div>
                   <p className="text-sm font-medium text-slate-900">In Stock</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{form.in_stock ? 'Item is currently available for purchase.' : 'Item is marked as out of stock/unavailable.'}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{form.in_stock ? 'Inventory available — shown on the website.' : 'Auto-off: add this product to inventory to show it on the website.'}</p>
                 </div>
-                <button type="button" onClick={() => set('in_stock', !form.in_stock)} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${form.in_stock ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                <button type="button" disabled title="Controlled automatically by inventory" className={`cursor-not-allowed opacity-70 relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${form.in_stock ? 'bg-emerald-500' : 'bg-slate-300'}`}>
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${form.in_stock ? 'translate-x-6' : 'translate-x-1'}`} />
                 </button>
               </div>
