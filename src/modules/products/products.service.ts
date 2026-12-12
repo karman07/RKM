@@ -7,6 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Product, ProductDocument } from './schemas/product.schema';
+import { InventoryItem, InventoryItemDocument, InventoryStatus } from '../inventory/schemas/inventory-item.schema';
 import { Category, CategoryDocument } from '../categories/schemas/category.schema';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -35,6 +36,7 @@ export class ProductsService {
   constructor(
     @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
     @InjectModel(Category.name) private readonly categoryModel: Model<CategoryDocument>,
+    @InjectModel(InventoryItem.name) private readonly inventoryModel: Model<InventoryItemDocument>,
     private readonly pricingService: PricingService,
     private readonly settingsService: SettingsService,
     private readonly barcodeService: BarcodeService,
@@ -212,6 +214,14 @@ export class ProductsService {
     return [{ name: wordStart }, { metal_type: wordStart }, { sku: wordStart }, { barcode: anywhere }];
   }
 
+  /** Ids of products that have at least one sellable (available) inventory item. */
+  private async inStockProductIds(productIds?: any[]): Promise<Set<string>> {
+    const match: Record<string, unknown> = { status: InventoryStatus.AVAILABLE };
+    if (productIds) match.product_id = { $in: productIds };
+    const ids = await this.inventoryModel.distinct('product_id', match as any);
+    return new Set(ids.map((i: any) => String(i)));
+  }
+
   async findAll(query: QueryProductDto) {
     const { search, category_id, metal_type, status, gender, occasion, stone_type, purity, metal_color, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
@@ -240,6 +250,9 @@ export class ProductsService {
 
     if (query.online_only === 'true') {
       filter.show_online = { $ne: false };
+      // Storefront: a product with no available inventory must not be shown at all.
+      const available = await this.inStockProductIds();
+      filter._id = { $in: [...available].map(id => new Types.ObjectId(id)) };
     }
 
     if (gender) {
@@ -297,6 +310,7 @@ export class ProductsService {
     const purityRates = this.normalizePurityRates((settings as any).purity_rates);
     const stoneRates: Record<string, number> = (settings as any).stone_rates ?? {};
 
+    const inStockIds = await this.inStockProductIds(rawItems.map((p: any) => p._id));
     let data = rawItems.map((p: any) => {
       const metalRate = this.resolveMetalRate({
         metalType: p.metal_type,
@@ -308,6 +322,7 @@ export class ProductsService {
       const stoneRateMap = stoneRates;
       return {
         ...p,
+        in_stock: inStockIds.has(String(p._id)),
         pricing_breakdown: this.pricingService.calculate(
           this.buildPricingInput(p, metalRate, stoneRateMap),
         ),
@@ -380,8 +395,10 @@ export class ProductsService {
       purityRates,
     });
 
+    const inStockIds = await this.inStockProductIds([product._id]);
     return {
       ...product,
+      in_stock: inStockIds.has(String(product._id)),
       pricing_breakdown: this.pricingService.calculate(
         this.buildPricingInput(product, metalRate, stoneRates),
       ),
