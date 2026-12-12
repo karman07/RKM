@@ -1056,19 +1056,21 @@ export default function ProductsPage() {
                       <td className="px-8 py-5">
                         {(() => {
                           const online = (p as any).show_online !== false;
+                          const noStock = p.in_stock === false;
                           return (
                             <button
                               type="button"
                               role="switch"
                               aria-checked={online}
-                              title={online ? 'Visible on website & app — click to hide' : 'Hidden from website & app — click to show'}
+                              disabled={noStock}
+                              title={noStock ? 'Out of stock — automatically hidden online until inventory is added' : online ? 'Visible on website & app — click to hide' : 'Hidden from website & app — click to show'}
                               onClick={async () => {
                                 const next = !online;
                                 setProducts((prev) => prev.map((x) => (x._id === p._id ? ({ ...x, show_online: next } as any) : x)));
                                 try { await updateProduct(p._id, { show_online: next }); }
                                 catch { setProducts((prev) => prev.map((x) => (x._id === p._id ? ({ ...x, show_online: online } as any) : x))); }
                               }}
-                              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${online ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${noStock ? 'cursor-not-allowed opacity-60 ' : ''}${online ? 'bg-emerald-500' : 'bg-slate-300'}`}
                             >
                               <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${online ? 'translate-x-6' : 'translate-x-1'}`} />
                             </button>
