@@ -1,3 +1,4 @@
+import { storefrontProducts } from "@/lib/storefront";
 import { MetadataRoute } from 'next';
 import { API_BASE_URL } from './constants';
 
@@ -32,7 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const res = await fetch(`${API_BASE_URL}/products?limit=100&online_only=true`);
     const prods = await res.json();
-    productRoutes = (prods.data || []).map((prod: any) => ({
+    productRoutes = storefrontProducts<any>(prods.data || []).map((prod: any) => ({
       url: `${baseUrl}/products/${prod._id}`,
       lastModified: new Date(),
       changeFrequency: 'weekly' as const,

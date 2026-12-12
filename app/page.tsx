@@ -1,5 +1,6 @@
 "use client";
 
+import { storefrontProducts } from "@/lib/storefront";
 import { useEffect, useState } from "react";
 import { THEME, API_BASE_URL } from "./constants";
 import Hero from "../components/Hero";
@@ -45,7 +46,7 @@ export default function LandingPage() {
         const productPromises = filteredCats.map(async (cat) => {
           const prodRes = await fetch(`${API_BASE_URL}/products?category_id=${cat._id}&limit=3&online_only=true`);
           const prodData = await prodRes.json();
-          return { categoryId: cat._id, products: prodData.data || [] };
+          return { categoryId: cat._id, products: storefrontProducts<any>(prodData.data || []) };
         });
 
         const allProducts = await Promise.all(productPromises);

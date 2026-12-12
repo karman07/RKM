@@ -1,5 +1,6 @@
 "use client";
 
+import { storefrontProducts } from "@/lib/storefront";
 import { PRICE_RANGES } from "../lib/priceRanges";
 
 import { useEffect, useRef, useState } from "react";
@@ -166,7 +167,7 @@ export default function Navbar({ bannerActive }: { bannerActive: boolean }) {
             : Array.isArray(data?.data)
               ? data.data
               : [];
-          setAllProducts(items);
+          setAllProducts(storefrontProducts(items as any) as SearchProduct[]);
           setProductsLoaded(true);
         })
         .catch(console.error);

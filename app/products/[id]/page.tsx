@@ -63,7 +63,7 @@ export default function ProductDetailPage() {
       try {
         const res = await fetch(`${API_BASE_URL}/products/${id}`);
         const data = await res.json();
-        setProduct(data);
+        setProduct(data && data.in_stock !== false ? data : null);
       } catch (error) {
         console.error("Error fetching product details:", error);
       } finally {

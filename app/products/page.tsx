@@ -1,5 +1,6 @@
 "use client";
 
+import { storefrontProducts } from "@/lib/storefront";
 import { FEATURED_MIN, FEATURED_MAX, PRICE_RANGES, HIDDEN_CATEGORY_SLUGS } from "../../lib/priceRanges";
 
 import { useEffect, useMemo, useRef, useState, Suspense } from "react";
@@ -247,7 +248,7 @@ function ProductsContent() {
             ? json.data
             : [];
 
-        setProducts(fetchedProducts);
+        setProducts(storefrontProducts(fetchedProducts));
         setTotalCount(typeof json?.meta?.total === "number" ? json.meta.total : fetchedProducts.length);
       } catch (err) {
         console.error("Error loading products page:", err);
