@@ -323,6 +323,8 @@ export class ProductsService {
       return {
         ...p,
         in_stock: inStockIds.has(String(p._id)),
+        // Out of stock => not shown online. The stored admin choice is untouched, so it comes back when stock returns.
+        show_online: p.show_online !== false && inStockIds.has(String(p._id)),
         pricing_breakdown: this.pricingService.calculate(
           this.buildPricingInput(p, metalRate, stoneRateMap),
         ),
@@ -399,6 +401,7 @@ export class ProductsService {
     return {
       ...product,
       in_stock: inStockIds.has(String(product._id)),
+      show_online: product.show_online !== false && inStockIds.has(String(product._id)),
       pricing_breakdown: this.pricingService.calculate(
         this.buildPricingInput(product, metalRate, stoneRates),
       ),
