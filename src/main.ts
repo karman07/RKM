@@ -6,6 +6,8 @@ import { mkdirSync, existsSync } from 'fs';
 import { AppModule } from './app.module';
 import { UsersService } from './users/users.service';
 import { demoRouter } from './demo-router';
+import { getConnectionToken } from '@nestjs/mongoose';
+import { requestLogger } from './request-logger';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -23,6 +25,9 @@ async function bootstrap() {
 
   // App-Review demo: route demo logins/tokens to the isolated demo instance (no-op unless DEMO_UPSTREAM is set).
   if (process.env.DEMO_UPSTREAM) app.use(demoRouter(process.env.DEMO_UPSTREAM, process.env.DEMO_EMAILS ?? ''));
+
+  // Audit trail: who called the API, when, from which IP (see request-logger.ts)
+  app.use(requestLogger(app.get(getConnectionToken())));
 
   // Enable validation globally
   app.useGlobalPipes(
