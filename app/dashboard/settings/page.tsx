@@ -823,7 +823,7 @@ return (
                   }} />
               </label>
             </div>
-            <p className="text-[10px] mb-4" style={{ color: colors.textMuted }}>Use bright, simple artwork — wide landscape images (about 1920×700) or a short silent MP4. Slides rotate automatically; with no active slide the website shows its default banner.</p>
+            <p className="text-[10px] mb-4" style={{ color: colors.textMuted }}>Use bright, simple artwork — any size works: the website fits the whole banner on desktop and mobile without cropping (best: wide landscape, about 1920×700, or a short silent MP4). Slides rotate automatically; with no active slide the website shows its default banner.</p>
             {banners.length === 0 && <p className="text-xs py-6 text-center border border-dashed rounded-xl" style={{ borderColor: colors.border, color: colors.textMuted }}>No banners yet.</p>}
             <div className="space-y-3">
               {banners.map((b, i) => (
