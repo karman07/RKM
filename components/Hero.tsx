@@ -10,13 +10,34 @@ const ROTATE_MS = 5000;
 
 const mediaUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : `${STATIC_BASE_URL}${u.startsWith("/") ? "" : "/"}${u}`);
 
-function Slide({ banner, active }: { banner: HomepageBanner; active: boolean }) {
+// Banner shapes we are willing to follow exactly (width / height). Anything wider or taller is letterboxed
+// instead of making the hero absurdly thin or taller than a phone screen.
+const MIN_RATIO = 0.9;
+const MAX_RATIO = 3.5;
+const DEFAULT_RATIO = 1920 / 700;
+
+function Slide({ banner, active, onRatio }: { banner: HomepageBanner; active: boolean; onRatio: (r: number) => void }) {
+  const report = (w: number, h: number) => { if (w > 0 && h > 0) onRatio(w / h); };
   const media =
     banner.type === "video" ? (
-      <video src={mediaUrl(banner.url)} autoPlay muted loop playsInline className="w-full h-full object-cover" />
+      <video
+        src={mediaUrl(banner.url)}
+        autoPlay
+        muted
+        loop
+        playsInline
+        onLoadedMetadata={(e) => report(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
+        className="w-full h-full object-contain"
+      />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={mediaUrl(banner.url)} alt={banner.alt || "RKM Jewellers"} className="w-full h-full object-cover" />
+      <img
+        ref={(el) => { if (el && el.complete) report(el.naturalWidth, el.naturalHeight); }}
+        src={mediaUrl(banner.url)}
+        alt={banner.alt || "RKM Jewellers"}
+        onLoad={(e) => report(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+        className="w-full h-full object-contain"
+      />
     );
   const cls = `absolute inset-0 transition-opacity duration-1000 ${active ? "opacity-100" : "opacity-0 pointer-events-none"}`;
   if (banner.link) {
@@ -34,6 +55,10 @@ function Slide({ banner, active }: { banner: HomepageBanner; active: boolean }) 
 export default function Hero() {
   const { homepage_banners } = usePublicSettings();
   const [index, setIndex] = useState(0);
+  // natural width/height of every slide, keyed by index; the hero takes the shape of the slide on screen
+  const [ratios, setRatios] = useState<Record<number, number>>({});
+  const setRatio = (i: number) => (r: number) =>
+    setRatios((prev) => (Math.abs((prev[i] ?? 0) - r) < 0.001 ? prev : { ...prev, [i]: r }));
 
   useEffect(() => {
     if (homepage_banners.length < 2) return;
@@ -45,9 +70,12 @@ export default function Hero() {
   if (homepage_banners.length > 0) {
     return (
       <section className="relative w-full pt-20 md:pt-24 bg-white">
-        <div className="relative w-full aspect-[16/9] md:aspect-[1920/700] overflow-hidden bg-[#FBF7F0]">
+        <div
+          className="relative w-full overflow-hidden bg-[#FBF7F0] transition-[aspect-ratio] duration-500"
+          style={{ aspectRatio: Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratios[index % homepage_banners.length] ?? DEFAULT_RATIO)) }}
+        >
           {homepage_banners.map((b, i) => (
-            <Slide key={`${b.url}-${i}`} banner={b} active={i === index % homepage_banners.length} />
+            <Slide key={`${b.url}-${i}`} banner={b} active={i === index % homepage_banners.length} onRatio={setRatio(i)} />
           ))}
           {homepage_banners.length > 1 && (
             <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2 z-10">
