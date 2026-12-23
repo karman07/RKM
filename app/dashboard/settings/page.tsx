@@ -385,6 +385,7 @@ return (
     )}
 
     <div className="mb-7">
+      <a href="/dashboard/settings/rate-history" className="float-right text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100">Rate change history →</a>
       <h1 className="text-2xl font-bold" style={{ color: colors.textMain }}>Pricing Control</h1>
       <p className="text-sm mt-0.5" style={{ color: colors.textMuted }}>
         Centralized management for all metal and stone valuation across the {BRAND_SHORT} ecosystem.
