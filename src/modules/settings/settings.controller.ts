@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Put, HttpCode, HttpStatus, Query, Req, UseGuards } from '@nestjs/common';
 import { SettingsService } from './settings.service';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -76,7 +76,23 @@ export class SettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @HttpCode(HttpStatus.OK)
-  update(@Body() dto: UpdateSettingsDto) {
-    return this.settingsService.update(dto);
+  update(@Body() dto: UpdateSettingsDto, @Req() req: any) {
+    const fwd = String(req.headers?.['x-forwarded-for'] ?? '').split(',')[0].trim();
+    return this.settingsService.update(dto, {
+      userId: req.user?.userId,
+      name: req.user?.name,
+      email: req.user?.email,
+      role: req.user?.role,
+      ip: fwd || req.ip,
+      user_agent: String(req.headers?.['user-agent'] ?? ''),
+    });
+  }
+
+  /** Who changed which setting / rate, when, from which IP (admin only). */
+  @Get('audit')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  audit(@Query('limit') limit?: string, @Query('all') all?: string) {
+    return this.settingsService.listAudit(Number(limit) || 100, all !== 'true');
   }
 }

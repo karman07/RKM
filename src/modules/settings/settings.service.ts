@@ -4,6 +4,16 @@ import { ModuleRef } from '@nestjs/core';
 import { Model } from 'mongoose';
 import { Settings, SettingsDocument } from './schemas/settings.schema';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
+import { SettingsAudit, SettingsAuditDocument } from './schemas/settings-audit.schema';
+
+export interface SettingsActor {
+  userId?: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  ip?: string;
+  user_agent?: string;
+}
 
 const SINGLETON_KEY = 'global';
 
@@ -11,6 +21,7 @@ const SINGLETON_KEY = 'global';
 export class SettingsService {
   constructor(
     @InjectModel(Settings.name) private readonly model: Model<SettingsDocument>,
+    @InjectModel(SettingsAudit.name) private readonly auditModel: Model<SettingsAuditDocument>,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -28,7 +39,8 @@ export class SettingsService {
    * After saving, triggers an async inventory price resync so all available
    * inventory items reflect the new rates immediately.
    */
-  async update(dto: UpdateSettingsDto): Promise<SettingsDocument> {
+  async update(dto: UpdateSettingsDto, actor?: SettingsActor): Promise<SettingsDocument> {
+    const before: any = (await this.model.findOne({ singleton_key: SINGLETON_KEY }).lean()) ?? {};
     if (dto.location_enforcement_roles) {
       const clean: Record<string, boolean> = {};
       for (const r of ['manager', 'cashier', 'sales', 'custom']) {
@@ -62,6 +74,8 @@ export class SettingsService {
       { new: true, upsert: true },
     );
 
+    await this.recordAudit(before, doc, dto, actor);
+
     // The GSTIN is one number for every location — push it to all branches so tax invoices always agree.
     const gstin = typeof dto.company_gstin === 'string' ? dto.company_gstin.trim().toUpperCase() : '';
     if (gstin) {
@@ -75,6 +89,43 @@ export class SettingsService {
     );
 
     return doc!;
+  }
+
+  /** Saves who changed which setting (old → new). Never blocks or fails the save. */
+  private async recordAudit(before: any, after: any, dto: UpdateSettingsDto, actor?: SettingsActor) {
+    try {
+      const afterObj = after?.toObject ? after.toObject() : after ?? {};
+      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      const clip = (v: unknown) => {
+        const j = JSON.stringify(v ?? null);
+        return j.length > 4000 ? `[too large: ${j.length} chars]` : v ?? null;
+      };
+      const fields = Object.keys(dto as object);
+      const changes = fields
+        .filter((f) => !same(before[f], afterObj[f]))
+        .map((f) => ({ field: f, old: clip(before[f]), new: clip(afterObj[f]) }));
+      await this.auditModel.create({
+        at: new Date(),
+        user: {
+          id: actor?.userId ?? '',
+          name: actor?.name ?? '',
+          email: actor?.email ?? '',
+          role: actor?.role ?? '',
+        },
+        ip: actor?.ip ?? '',
+        user_agent: (actor?.user_agent ?? '').slice(0, 200),
+        fields,
+        changes,
+      });
+    } catch (err: any) {
+      console.error('[SettingsService] audit write failed:', err?.message);
+    }
+  }
+
+  /** Newest first. Admin screen / support use. */
+  async listAudit(limit = 100, onlyChanged = true) {
+    const q: any = onlyChanged ? { 'changes.0': { $exists: true } } : {};
+    return this.auditModel.find(q).sort({ at: -1 }).limit(Math.min(Math.max(limit, 1), 500)).lean();
   }
 
   /** Resolves InventoryService lazily to avoid circular dependency at module load time. */

@@ -64,6 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     return {
       userId: payload.sub,
+      name: user.name,
       email: payload.email,
       role: payload.role,
       branch: user.branch,

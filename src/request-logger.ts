@@ -59,8 +59,8 @@ export function requestLogger(connection: Connection) {
           ua: String(req.headers['user-agent'] ?? '').slice(0, 200),
           user: user
             ? {
-                id: String(user._id ?? user.sub ?? user.id ?? ''),
-                name: user.name ?? user.fullName ?? '',
+                id: String(user.userId ?? user._id ?? ''),
+                name: user.name ?? '',
                 email: user.email ?? '',
                 role: user.role ?? '',
               }
