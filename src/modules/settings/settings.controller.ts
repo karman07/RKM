@@ -88,6 +88,14 @@ export class SettingsController {
     });
   }
 
+  /** Gold/silver rate changes only: who, when, old → new, ₹ and % (admin only). */
+  @Get('rate-history')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  rateHistory(@Query('days') days?: string, @Query('limit') limit?: string) {
+    return this.settingsService.listRateHistory(Number(days) || 30, Number(limit) || 200);
+  }
+
   /** Who changed which setting / rate, when, from which IP (admin only). */
   @Get('audit')
   @UseGuards(JwtAuthGuard, RolesGuard)

@@ -104,6 +104,7 @@ export class SettingsService {
       const changes = fields
         .filter((f) => !same(before[f], afterObj[f]))
         .map((f) => ({ field: f, old: clip(before[f]), new: clip(afterObj[f]) }));
+      const rate_changes = this.diffRates(before, afterObj);
       await this.auditModel.create({
         at: new Date(),
         user: {
@@ -115,11 +116,53 @@ export class SettingsService {
         ip: actor?.ip ?? '',
         user_agent: (actor?.user_agent ?? '').slice(0, 200),
         fields,
+        rate_changes,
         changes,
       });
     } catch (err: any) {
       console.error('[SettingsService] audit write failed:', err?.message);
     }
+  }
+
+  /** Flattens metal_rates + purity_rates into one list of what actually moved (old → new, ₹ and %). */
+  private diffRates(before: any, after: any) {
+    const flat = (src: any) => {
+      const out: Record<string, number> = {};
+      const metal = src?.metal_rates && typeof src.metal_rates === 'object' ? src.metal_rates : {};
+      for (const [m, v] of Object.entries(metal)) out[`${m}|base`] = Number(v) || 0;
+      const pr = src?.purity_rates && typeof src.purity_rates === 'object' ? src.purity_rates : {};
+      for (const [k, v] of Object.entries(pr)) {
+        if (v && typeof v === 'object') {
+          for (const [pur, r] of Object.entries(v as object)) out[`${k}|${pur}`] = Number(r) || 0;
+        } else {
+          out[`gold|${k}`] = Number(v) || 0; // legacy flat shape = gold
+        }
+      }
+      return out;
+    };
+    const a = flat(before);
+    const b = flat(after);
+    const rows: Array<{ metal: string; purity: string; old: number | null; new: number | null; diff: number; pct: number | null }> = [];
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const o = a[key] ?? null;
+      const n = b[key] ?? null;
+      if (o === n) continue;
+      const [metal, purity] = key.split('|');
+      const diff = (n ?? 0) - (o ?? 0);
+      rows.push({ metal, purity, old: o, new: n, diff, pct: o ? Math.round((diff / o) * 10000) / 100 : null });
+    }
+    return rows;
+  }
+
+  /** Who moved which gold/silver rate, by how much — newest first. */
+  async listRateHistory(days = 30, limit = 200) {
+    const since = new Date(Date.now() - Math.min(Math.max(days, 1), 365) * 86400000);
+    return this.auditModel
+      .find({ at: { $gte: since }, 'rate_changes.0': { $exists: true } })
+      .sort({ at: -1 })
+      .limit(Math.min(Math.max(limit, 1), 500))
+      .select({ at: 1, user: 1, ip: 1, rate_changes: 1 })
+      .lean();
   }
 
   /** Newest first. Admin screen / support use. */

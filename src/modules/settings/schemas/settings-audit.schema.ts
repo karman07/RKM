@@ -17,6 +17,9 @@ export class SettingsAudit {
   @Prop({ type: [String] }) fields: string[];
 
   /** Only fields whose value really changed: { field, old, new }. */
+  /** Gold/silver/etc. rate changes, flattened: one entry per metal/purity that moved. */
+  @Prop({ type: [Object] }) rate_changes: Array<{ metal: string; purity: string; old: number | null; new: number | null; diff: number; pct: number | null }>;
+
   @Prop({ type: [Object] }) changes: Array<{ field: string; old: unknown; new: unknown }>;
 }
 export type SettingsAuditDocument = SettingsAudit & Document;
